@@ -27,7 +27,7 @@
         # GIRepository and Atspi for dictation, GTK 4 and libadwaita (with the
         # libraries GTK's own typelib requires) for the About dialog.
         giTypelibPath = with pkgs; lib.makeSearchPath "lib/girepository-1.0" [
-          glib
+          glib.out
           gobject-introspection
           at-spi2-core
           gtk4
