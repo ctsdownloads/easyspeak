@@ -13,6 +13,7 @@ from pathlib import Path
 
 from easyspeak.core.i18n import translator
 from easyspeak.core.settings import Settings
+from easyspeak.core.settings_dialog import SettingsDialog, choice, slider
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +36,7 @@ COMMANDS = [
     _("recalibrate - reset center position"),
     _("faster / slower, much faster / much slower - cursor speed"),
     _("next camera, camera two - switch the camera"),
+    _("tracking settings, close - show or hide the settings window"),
 ]
 
 settings = Settings(NAME)
@@ -197,6 +199,44 @@ def change_speed(factor):
         )
     settings.set("speed", new)
     return _("Speed increased.") if factor > 1 else _("Speed reduced.")
+
+
+def setting_controls():
+    """The settings window's controls, showing the camera and speed in effect."""
+    found = cameras()
+    _index, current = choose_camera()
+    ids = [camera_id(index, name) for index, name in found]
+    controls = []
+    if found:
+        options = [f"{number}. {name}" for number, (_i, name) in enumerate(found, 1)]
+        picked = ids.index(current) if current in ids else 0
+        controls.append(choice("camera", _("Camera"), options, picked))
+    controls.append(slider("speed", _("Cursor speed"), MIN_SPEED, MAX_SPEED, speed()))
+    return controls
+
+
+def change_setting(key, value):
+    """Apply a change the user made in the settings window."""
+    if key == "camera":
+        switch_camera(int(value) + 1)
+    elif key == "speed":
+        settings.set("speed", round(min(MAX_SPEED, max(MIN_SPEED, float(value))), 3))
+
+
+dialog = SettingsDialog(
+    _("Head tracking"),
+    change_setting,
+    _(
+        'Say "camera two", "next camera", "faster" or "slower" to change these, '
+        'and "close" to hide this window.'
+    ),
+)
+
+
+def new_setup():
+    """Whether cameras are connected, but none was used for tracking before."""
+    found = [camera_id(index, name) for index, name in cameras()]
+    return bool(found) and not set(found) & set(known_cameras())
 
 
 def spoken_number(word):
@@ -580,6 +620,7 @@ def stop_tracking():
     global tracking_active, stop_event
     stop_event.set()
     tracking_active = False
+    dialog.close()
     time.sleep(0.2)
     return True, _("Stopped")
 
@@ -612,9 +653,12 @@ def handle(cmd, core):
     ):
         if not tracking_active:
             core.speak(_("Starting head tracking."))
+        first_time_here = not tracking_active and new_setup()
         success, msg = start_tracking()
         core.speak(msg)
         if success:
+            if first_time_here and dialog.open(setting_controls()):
+                core.speak(_("The settings window shows the camera and speed."))
             listen_for_tracking_commands(core)
         return True
 
@@ -663,7 +707,8 @@ def listen_for_tracking_commands(core):
         "tracking",
         prompt=(
             "click double click right click freeze go nudge up down left "
-            "right recalibrate faster slower next camera stop tracking close cancel"
+            "right recalibrate faster slower next camera tracking settings "
+            "stop tracking close cancel"
         ),
         timeout=10,
         idle_timeout=30,
@@ -696,16 +741,34 @@ def listen_for_tracking_commands(core):
             return
 
         words = cmd_lower.split()
+        if cmd_lower in ("close", "hide") or (
+            words[:1] in (["close"], ["hide"]) and "settings" in words
+        ):
+            if dialog.close():
+                core.speak(_("Settings closed."))
+            elif "settings" in words:
+                core.speak(_("The settings window isn't open."))
+            continue
+        if "tracking settings" in cmd_lower:
+            if dialog.open(setting_controls()):
+                core.speak(_("Here are the settings."))
+            else:
+                core.speak(_("Sorry, the settings window couldn't open."))
+            continue
+
         if "next camera" in cmd_lower:
             core.speak(switch_camera())
+            dialog.update(setting_controls())
             continue
         if len(words) == 2 and words[0] == "camera" and spoken_number(words[1]):
             core.speak(switch_camera(spoken_number(words[1])))
+            dialog.update(setting_controls())
             continue
 
         if "faster" in words or "slower" in words:
             step = BIG_SPEED_STEP if "much" in words else SPEED_STEP
             core.speak(change_speed(step if "faster" in words else 1 / step))
+            dialog.update(setting_controls())
             continue
 
         # Freeze/Go

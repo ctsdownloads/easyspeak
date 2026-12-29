@@ -18,6 +18,12 @@ msgstr ""
 msgid "Already tracking"
 msgstr "El seguimiento ya está activo"
 
+msgid "Camera"
+msgstr "Cámara"
+
+msgid "Cursor speed"
+msgstr "Velocidad del puntero"
+
 msgid "Following"
 msgstr "Siguiendo"
 
@@ -35,6 +41,9 @@ msgstr ""
 msgid "Head tracking isn't installed."
 msgstr "El seguimiento de la cabeza no está instalado."
 
+msgid "Here are the settings."
+msgstr "Aquí están los ajustes."
+
 msgid "I couldn't open the webcam."
 msgstr "No he podido abrir la webcam."
 
@@ -44,8 +53,21 @@ msgstr "Seguimiento inactivo"
 msgid "Recalibrating"
 msgstr "Recalibrando"
 
+msgid ""
+"Say \"camera two\", \"next camera\", \"faster\" or \"slower\" to change "
+"these, and \"close\" to hide this window."
+msgstr ""
+"Di «camera two», «next camera», «faster» o «slower» para cambiarlos, y "
+"«close» para ocultar esta ventana."
+
+msgid "Settings closed."
+msgstr "Ajustes cerrados."
+
 msgid "Sorry, head tracking couldn't start."
 msgstr "Lo siento, el seguimiento de la cabeza no ha podido iniciarse."
+
+msgid "Sorry, the settings window couldn't open."
+msgstr "Lo siento, no se pudo abrir la ventana de ajustes."
 
 msgid "Speed increased."
 msgstr "Velocidad aumentada."
@@ -68,6 +90,12 @@ msgstr "Es la velocidad máxima."
 
 msgid "That's the lowest speed."
 msgstr "Es la velocidad mínima."
+
+msgid "The settings window isn't open."
+msgstr "La ventana de ajustes no está abierta."
+
+msgid "The settings window shows the camera and speed."
+msgstr "La ventana de ajustes muestra la cámara y la velocidad."
 
 #, python-brace-format
 msgid "There's no camera {number}."
@@ -111,3 +139,6 @@ msgstr "start tracking - iniciar el seguimiento de la cabeza"
 
 msgid "stop tracking - end tracking"
 msgstr "stop tracking - detener el seguimiento"
+
+msgid "tracking settings, close - show or hide the settings window"
+msgstr "tracking settings, close - mostrar u ocultar la ventana de ajustes"

@@ -66,6 +66,8 @@ Requires a webcam and additional dependencies — see [Installation](installatio
 | recalibrate | Reset center position |
 | faster / slower | Change cursor speed; "much faster" / "much slower" for bigger steps |
 | next camera, camera two | Switch to another camera |
+| tracking settings | Show the settings window |
+| close | Hide the settings window |
 | nudge up/down/left/right | Fine tune when frozen |
 | click | Left click |
 | double click | Double click |

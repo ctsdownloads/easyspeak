@@ -17,6 +17,14 @@ def no_cameras(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def window(monkeypatch):
+    """Stand in for the settings window, so no test opens a real one."""
+    window = Mock(**{"open.return_value": True, "close.return_value": True})
+    monkeypatch.setattr(headtrack, "dialog", window)
+    return window
+
+
+@pytest.fixture(autouse=True)
 def reset_headtrack_state():
     """Reset headtrack plugin global state before and after each test."""
     # Reset to clean state before test
@@ -1161,7 +1169,16 @@ def test_settings_replies_cannot_re_trigger_themselves(
     mock_dbus, mock_screen, two_cameras, mock_core_factory
 ):
     """Tracking keeps listening, so it may hear its own replies, frozen or not."""
-    commands = ["faster", "slower", "next camera", "camera two", "camera five"]
+    commands = [
+        "faster",
+        "slower",
+        "next camera",
+        "camera two",
+        "camera five",
+        "tracking settings",
+        "close",
+        "close settings",
+    ]
     mock_core = mock_core_factory(transcribe_values=[*commands, "stop tracking"])
     headtrack.tracking_active = True
     headtrack.listen_for_tracking_commands(mock_core)
@@ -1249,3 +1266,130 @@ def test_tracking_switches_to_the_camera_the_user_picks(two_cameras, monkeypatch
 
     assert opened == [0, 4]
     assert headtrack.known_cameras()[0] == BRIO
+
+
+def test_the_settings_window_shows_what_is_in_effect(two_cameras):
+    headtrack.switch_camera(2)
+    headtrack.settings.set("speed", 1.5)
+
+    camera, speed = headtrack.setting_controls()
+
+    assert camera["options"] == ["1. Integrated Camera", "2. Logitech BRIO"]
+    assert camera["value"] == 1
+    assert (speed["key"], speed["value"]) == ("speed", 1.5)
+
+
+def test_the_settings_window_without_a_camera(tmp_path, monkeypatch):
+    monkeypatch.setattr(headtrack, "VIDEO_DEVICES", tmp_path)
+
+    assert [control["key"] for control in headtrack.setting_controls()] == ["speed"]
+
+
+def test_changes_made_in_the_settings_window_are_kept(two_cameras):
+    headtrack.change_setting("camera", 1)
+    headtrack.change_setting("speed", 3.333)
+
+    assert headtrack.choose_camera()[0] == 4
+    assert headtrack.speed() == 3.333
+
+
+def test_the_settings_window_cannot_go_past_the_limits():
+    headtrack.change_setting("speed", 99)
+    assert headtrack.speed() == headtrack.MAX_SPEED
+    headtrack.change_setting("unknown", 1)
+    assert headtrack.speed() == headtrack.MAX_SPEED
+
+
+def test_a_new_setup_is_one_without_a_known_camera(two_cameras):
+    assert headtrack.new_setup() is True
+    headtrack.remember_camera("usb-Other_Webcam-video-index0")
+    assert headtrack.new_setup() is True
+    headtrack.remember_camera("Integrated Camera")
+    assert headtrack.new_setup() is False
+
+
+@pytest.mark.parametrize(("known", "opened"), [(False, True), (True, False)])
+@patch.object(headtrack, "listen_for_tracking_commands")
+@patch.object(headtrack, "start_tracking", return_value=(True, "Tracking"))
+def test_the_settings_window_opens_on_a_new_setup(
+    mock_start, mock_listen, known, opened, two_cameras, window, mock_core
+):
+    """Only where tracking can't tell which camera to use is the user asked."""
+    if known:
+        headtrack.remember_camera("Integrated Camera")
+
+    headtrack.handle("start tracking", mock_core)
+
+    assert window.open.called is opened
+    replies = [call.args[0] for call in mock_core.speak.call_args_list]
+    shown = "The settings window shows the camera and speed."
+    assert (shown in replies) is opened
+
+
+@pytest.mark.parametrize(
+    ("command", "result", "reply"),
+    [
+        ("tracking settings", True, "Here are the settings."),
+        ("show tracking settings", False, "Sorry, the settings window couldn't open."),
+    ],
+)
+@patch.object(headtrack, "get_screen_size", return_value=(1920, 1080))
+def test_the_settings_window_opens_by_voice(
+    mock_screen, command, result, reply, window, mock_core_factory
+):
+    window.open.return_value = result
+    mock_core = mock_core_factory(transcribe_values=[command, "stop tracking"])
+    headtrack.tracking_active = True
+
+    headtrack.listen_for_tracking_commands(mock_core)
+
+    window.open.assert_called_once()
+    assert mock_core.speak.call_args_list[0].args[0] == reply
+
+
+@pytest.mark.parametrize(
+    ("command", "showing", "reply"),
+    [
+        ("close", True, "Settings closed."),
+        ("hide tracking settings", True, "Settings closed."),
+        ("close settings", False, "The settings window isn't open."),
+        ("close", False, None),
+    ],
+)
+@patch.object(headtrack, "get_screen_size", return_value=(1920, 1080))
+def test_the_settings_window_closes_by_voice(
+    mock_screen, command, showing, reply, window, mock_core_factory
+):
+    """Closing the window leaves tracking running."""
+    window.close.return_value = showing
+    mock_core = mock_core_factory(transcribe_values=[command])
+    headtrack.tracking_active = True
+
+    headtrack.listen_for_tracking_commands(mock_core)
+
+    replies = [call.args[0] for call in mock_core.speak.call_args_list]
+    assert replies == ([reply] if reply else [])
+    assert headtrack.tracking_active is True
+
+
+@pytest.mark.parametrize("command", ["faster", "next camera", "camera two"])
+@patch.object(headtrack, "get_screen_size", return_value=(1920, 1080))
+def test_the_settings_window_follows_the_voice(
+    mock_screen, command, two_cameras, window, mock_core_factory
+):
+    mock_core = mock_core_factory(transcribe_values=[command, "stop tracking"])
+    headtrack.tracking_active = True
+
+    headtrack.listen_for_tracking_commands(mock_core)
+
+    window.update.assert_called_once_with(headtrack.setting_controls())
+
+
+def test_stopping_tracking_closes_the_settings_window(window):
+    headtrack.stop_tracking()
+
+    window.close.assert_called_once()
+
+
+def test_without_a_camera_there_is_nothing_to_choose():
+    assert headtrack.new_setup() is False
