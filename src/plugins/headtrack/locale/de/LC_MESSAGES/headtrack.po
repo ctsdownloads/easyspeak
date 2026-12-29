@@ -47,11 +47,34 @@ msgstr "Neu kalibrieren"
 msgid "Sorry, head tracking couldn't start."
 msgstr "Entschuldigung, die Kopfbewegungsverfolgung konnte nicht starten."
 
+msgid "Speed increased."
+msgstr "Geschwindigkeit erhöht."
+
+msgid "Speed reduced."
+msgstr "Geschwindigkeit verringert."
+
 msgid "Starting head tracking."
 msgstr "Kopfbewegungsverfolgung wird gestartet."
 
 msgid "Stopped"
 msgstr "Gestoppt"
+
+#, python-brace-format
+msgid "Switched to {name}."
+msgstr "Gewechselt zu {name}."
+
+msgid "That's the highest speed."
+msgstr "Das ist die höchste Geschwindigkeit."
+
+msgid "That's the lowest speed."
+msgstr "Das ist die niedrigste Geschwindigkeit."
+
+#, python-brace-format
+msgid "There's no camera {number}."
+msgstr "Es gibt keine Kamera {number}."
+
+msgid "There's only one camera."
+msgstr "Es gibt nur eine Kamera."
 
 msgid "Tracking"
 msgstr "Verfolgung läuft"
@@ -62,11 +85,17 @@ msgstr "click - Linksklick am Zeiger"
 msgid "double click - double click"
 msgstr "double click - Doppelklick"
 
+msgid "faster / slower, much faster / much slower - cursor speed"
+msgstr "faster / slower, much faster / much slower - Zeigergeschwindigkeit"
+
 msgid "freeze - lock cursor position"
 msgstr "freeze - Zeiger festhalten"
 
 msgid "go - resume tracking"
 msgstr "go - Verfolgung fortsetzen"
+
+msgid "next camera, camera two - switch the camera"
+msgstr "next camera, camera two - Kamera wechseln"
 
 msgid "nudge up/down/left/right - fine tune position"
 msgstr "nudge up/down/left/right - Position feinjustieren"
