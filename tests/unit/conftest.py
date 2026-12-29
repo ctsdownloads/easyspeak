@@ -30,6 +30,14 @@ def _no_custom_config_home(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _throwaway_settings(tmp_path, monkeypatch):
+    """Keep the settings tests change out of the user's real settings file."""
+    from easyspeak.core import settings
+
+    monkeypatch.setattr(settings, "settings_file", lambda: tmp_path / "easyspeak.conf")
+
+
+@pytest.fixture(autouse=True)
 def _no_preset_log_level(monkeypatch):
     """Keep tests from following a log level the developer's environment sets.
 
