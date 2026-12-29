@@ -1295,6 +1295,11 @@ usually lacks, so candidate interpreters are probed with the helper's real impor
 chain and the first that works is kept. Set the variable to point straight at one
 (the Nix flake does).</p>
 <h3 id="pluginsheadtrack"><a class="autorefs autorefs-internal" title="            plugins.headtrack" href="../reference/plugins/#plugins.headtrack"><code>plugins.headtrack</code></a><a class="headerlink" href="#pluginsheadtrack" title="Permanent link">&para;</a></h3>
+<p>Head tracking remembers the camera and cursor speed you choose by voice
+("next camera", "camera two", "faster", "slower"), in its section of
+<code>~/.config/easyspeak/easyspeak.conf</code>. Cameras are recognized by their maker,
+model and serial number, so with several setups, e.g. a laptop on different
+docks, it picks the camera you last used among those connected.</p>
 <table>
 <thead>
 <tr>
@@ -1306,18 +1311,11 @@ chain and the first that works is kept. Set the variable to point straight at on
 <tbody>
 <tr>
 <td><code>EASYSPEAK_CAMERA</code></td>
-<td>first found</td>
-<td>Camera head tracking looks through</td>
+<td>remembered</td>
+<td>Device number of the camera, for testing</td>
 </tr>
 </tbody>
 </table>
-<p>One camera owns several <code>/dev/video*</code> nodes, only one of which streams video, so
-head tracking asks the kernel which node that is and takes the lowest-numbered
-camera it finds. A machine with a single webcam needs nothing set.</p>
-<p>Where there is more than one, head tracking logs each camera with its number and
-name at startup. Set <code>EASYSPEAK_CAMERA</code> to the number of the one you want, e.g.
-<code>EASYSPEAK_CAMERA=4</code>. A capture card or a virtual camera is indistinguishable
-from a webcam to the kernel, so this is how you choose between them.</p>
 
 
 
