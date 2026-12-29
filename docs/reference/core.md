@@ -22,6 +22,10 @@ instance and use its small public API (`speak`, `host_run`, `transcribe`,
 
 ::: core.config
 
+## core.settings
+
+::: core.settings
+
 ## core.log
 
 ::: core.log

@@ -99,6 +99,23 @@ example, have the first but not the second.
 The full surface is documented on the [`EasySpeak`][core.main.EasySpeak]
 class.
 
+## Settings
+
+A plugin that remembers the user's choices keeps them in its own section of
+the shared settings file, `~/.config/easyspeak/easyspeak.conf`:
+
+```python
+from easyspeak.core.settings import Settings
+
+settings = Settings(NAME)
+speed = settings.get_float("speed", 1.0)
+settings.set("speed", speed * 1.25)
+```
+
+A change is written at once, and one made by another program, such as a
+settings dialog, is seen on the next lookup. See
+[`core.settings`][core.settings].
+
 ## Routing order
 
 A command is offered to the plugins in order of their `PRIORITY` (default 50,

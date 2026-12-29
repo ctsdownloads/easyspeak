@@ -14,6 +14,8 @@ from pathlib import Path
 
 from easyspeak.data import data_text
 
+from .settings import config_home
+
 ENTRY_NAME = "easyspeak.desktop"
 TEMPLATE = "easyspeak-autostart.desktop"
 
@@ -21,14 +23,9 @@ TEMPLATE = "easyspeak-autostart.desktop"
 def user_entry():
     """The user's own autostart entry, which overrides the system-wide one.
 
-    It lives in the XDG user config directory, `~/.config` unless
-    `XDG_CONFIG_HOME` says otherwise, where the desktop looks for it too. As the
-    XDG specification demands, a relative `XDG_CONFIG_HOME` is ignored.
+    It lives in the XDG user config directory, where the desktop looks for it too.
     """
-    config = os.environ.get("XDG_CONFIG_HOME", "")
-    if not Path(config).is_absolute():
-        config = Path.home() / ".config"
-    return Path(config) / "autostart" / ENTRY_NAME
+    return config_home() / "autostart" / ENTRY_NAME
 
 
 def system_entries():
