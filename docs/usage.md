@@ -168,7 +168,8 @@ Head tracking remembers the camera and cursor speed you choose by voice
 ("next camera", "camera two", "faster", "slower"), in its section of
 `~/.config/easyspeak/easyspeak.conf`. Cameras are recognized by their maker,
 model and serial number, so with several setups, e.g. a laptop on different
-docks, it picks the camera you last used among those connected.
+docks, it picks the camera you last used among those connected. Where it
+can't tell, the settings window comes up, also on saying "tracking settings".
 
 | Variable           | Default    | Effect                                    |
 | ------------------ | ---------- | ----------------------------------------- |

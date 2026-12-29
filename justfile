@@ -257,7 +257,7 @@ check-translations:
 # Verify the helpers run by the system's Python still load on the oldest one we serve, 3.10
 [group('codestyle')]
 check-system-python:
-    uv run --no-project --python 3.10 python -I -c 'import runpy, sys; [runpy.run_path(f, run_name="helper") for f in sys.argv[1:]]' src/core/about.py src/plugins/dictation/_atspi_insert.py
+    uv run --no-project --python 3.10 python -I -c 'import runpy, sys; [runpy.run_path(f, run_name="helper") for f in sys.argv[1:]]' src/core/about.py src/core/settings_window.py src/plugins/dictation/_atspi_insert.py
 
 # Recompile the bundled GSettings schema after editing the .gschema.xml
 [group('packaging')]

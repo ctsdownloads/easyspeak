@@ -26,6 +26,14 @@ instance and use its small public API (`speak`, `host_run`, `transcribe`,
 
 ::: core.settings
 
+## core.settings_dialog
+
+::: core.settings_dialog
+
+## core.settings_window
+
+::: core.settings_window
+
 ## core.log
 
 ::: core.log
