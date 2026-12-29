@@ -10,6 +10,13 @@ headtrack = importlib.import_module("easyspeak.plugins.headtrack")
 
 
 @pytest.fixture(autouse=True)
+def no_cameras(tmp_path, monkeypatch):
+    """Keep tests from seeing the cameras of the machine they run on."""
+    monkeypatch.setattr(headtrack, "VIDEO_DEVICES", tmp_path / "no-cameras")
+    monkeypatch.delenv("EASYSPEAK_CAMERA", raising=False)
+
+
+@pytest.fixture(autouse=True)
 def reset_headtrack_state():
     """Reset headtrack plugin global state before and after each test."""
     # Reset to clean state before test
@@ -922,7 +929,7 @@ def test_tracking_replies_cannot_re_trigger_themselves(
 def write_video_devices(root, nodes):
     """Build a sysfs tree of `video<N>: (node index, name)` entries."""
     for device, (node, name) in nodes.items():
-        (root / device).mkdir()
+        (root / device).mkdir(parents=True)
         (root / device / "index").write_text(f"{node}\n")
         (root / device / "name").write_text(f"{name}\n")
     return root
@@ -957,62 +964,288 @@ def test_cameras_skips_unreadable_devices(tmp_path, monkeypatch):
     assert headtrack.cameras() == []
 
 
-def test_camera_index_takes_the_first_camera(tmp_path, monkeypatch):
+def plug_in_usb(root, device, interface, vendor="046d", product="085e", serial=None):
+    """Make the sysfs `device` a camera on USB `interface` of a USB device."""
+    usb = root / "usb" / f"{vendor}-{product}-{serial}"
+    (usb / interface).mkdir(parents=True, exist_ok=True)
+    (usb / "idVendor").write_text(f"{vendor}\n")
+    (usb / "idProduct").write_text(f"{product}\n")
+    if serial:
+        (usb / "serial").write_text(f"{serial}\n")
+    (usb / interface / "bInterfaceNumber").write_text(f"{interface}\n")
+    (root / device / "device").symlink_to(usb / interface)
+
+
+@pytest.fixture
+def two_cameras(tmp_path, monkeypatch):
+    """A laptop's own camera, known by name, and a webcam on the dock, on USB."""
+    sysfs = write_video_devices(
+        tmp_path / "sys",
+        {"video0": (0, "Integrated Camera"), "video4": (0, "Logitech BRIO")},
+    )
+    plug_in_usb(sysfs, "video4", "00", serial="1234")
+    monkeypatch.setattr(headtrack, "VIDEO_DEVICES", sysfs)
+
+
+BRIO = "usb-046d:085e-1234-00"
+
+
+def test_choose_camera_takes_the_only_camera(tmp_path, monkeypatch):
     """The laptop case: one camera, nothing to choose between."""
-    monkeypatch.delenv("EASYSPEAK_CAMERA", raising=False)
     monkeypatch.setattr(
         headtrack,
         "VIDEO_DEVICES",
-        write_video_devices(tmp_path, {"video0": (0, "Integrated Camera")}),
+        write_video_devices(tmp_path / "sys", {"video0": (0, "Integrated Camera")}),
     )
 
-    assert headtrack.camera_index() == 0
+    assert headtrack.choose_camera() == (0, "Integrated Camera")
 
 
-def test_camera_index_without_any_camera(tmp_path, monkeypatch):
-    monkeypatch.delenv("EASYSPEAK_CAMERA", raising=False)
+def test_choose_camera_without_any_camera(tmp_path, monkeypatch):
     monkeypatch.setattr(headtrack, "VIDEO_DEVICES", tmp_path)
 
-    assert headtrack.camera_index() == 0
+    assert headtrack.choose_camera() == (0, None)
 
 
-def test_camera_index_honours_the_override(tmp_path, monkeypatch):
-    monkeypatch.setenv("EASYSPEAK_CAMERA", "4")
-    monkeypatch.setattr(
-        headtrack,
-        "VIDEO_DEVICES",
-        write_video_devices(tmp_path, {"video0": (0, "Logitech BRIO")}),
+def test_a_camera_is_known_by_its_id_not_its_number(two_cameras):
+    """Device numbers change between boots and docks; the id doesn't."""
+    assert headtrack.camera_id(4, "Logitech BRIO") == BRIO
+    assert headtrack.camera_id(0, "Integrated Camera") == "Integrated Camera"
+
+
+def test_two_cameras_in_one_device_are_told_apart(tmp_path, monkeypatch):
+    """A laptop's normal and infrared cameras share one USB serial number."""
+    sysfs = write_video_devices(
+        tmp_path / "sys", {"video0": (0, "Camera C"), "video2": (0, "Camera I")}
     )
+    plug_in_usb(sysfs, "video0", "00", serial="0001")
+    plug_in_usb(sysfs, "video2", "02", serial="0001")
+    monkeypatch.setattr(headtrack, "VIDEO_DEVICES", sysfs)
 
-    assert headtrack.camera_index() == 4
+    assert headtrack.camera_id(0, "Camera C") == "usb-046d:085e-0001-00"
+    assert headtrack.camera_id(2, "Camera I") == "usb-046d:085e-0001-02"
 
 
-def test_camera_index_ignores_an_unusable_override(tmp_path, monkeypatch, readlog):
+def test_a_camera_without_serial_number(tmp_path, monkeypatch):
+    sysfs = write_video_devices(tmp_path / "sys", {"video0": (0, "Webcam")})
+    plug_in_usb(sysfs, "video0", "00")
+    monkeypatch.setattr(headtrack, "VIDEO_DEVICES", sysfs)
+
+    assert headtrack.camera_id(0, "Webcam") == "usb-046d:085e--00"
+
+
+def test_choose_camera_prefers_the_one_used_before(two_cameras):
+    """Back at the dock, tracking picks the webcam it used there last time."""
+    headtrack.remember_camera(BRIO)
+
+    assert headtrack.choose_camera() == (4, BRIO)
+
+
+def test_choose_camera_skips_cameras_that_are_gone(two_cameras):
+    """A camera used elsewhere doesn't stand in the way of one connected here."""
+    headtrack.remember_camera("Integrated Camera")
+    headtrack.remember_camera("usb-Other_Webcam-video-index0")
+
+    assert headtrack.choose_camera() == (0, "Integrated Camera")
+    assert headtrack.known_cameras() == [
+        "usb-Other_Webcam-video-index0",
+        "Integrated Camera",
+    ]
+
+
+def test_choose_camera_honours_the_override(two_cameras, monkeypatch):
+    monkeypatch.setenv("EASYSPEAK_CAMERA", "4")
+
+    assert headtrack.choose_camera() == (4, BRIO)
+
+
+def test_choose_camera_ignores_an_unusable_override(two_cameras, monkeypatch, readlog):
     """A typo in the variable falls back rather than refusing to start."""
     monkeypatch.setenv("EASYSPEAK_CAMERA", "banana")
-    monkeypatch.setattr(
-        headtrack,
-        "VIDEO_DEVICES",
-        write_video_devices(tmp_path, {"video0": (0, "Logitech BRIO")}),
-    )
 
-    assert headtrack.camera_index() == 0
+    assert headtrack.choose_camera() == (0, "Integrated Camera")
     assert "banana" in readlog().out
 
 
-def test_camera_index_names_the_others_when_there_is_a_choice(
-    tmp_path, monkeypatch, readlog
-):
-    """Two real cameras: say which was taken and how to take the other."""
-    monkeypatch.delenv("EASYSPEAK_CAMERA", raising=False)
+def test_remember_camera_leaves_the_file_alone_when_nothing_changes(monkeypatch):
+    headtrack.remember_camera("Integrated Camera")
+    write = Mock()
+    monkeypatch.setattr(headtrack.settings, "set", write)
+
+    headtrack.remember_camera("Integrated Camera")
+
+    write.assert_not_called()
+
+
+def test_next_camera_switches_round(two_cameras):
+    assert headtrack.switch_camera() == "Switched to Logitech BRIO."
+    assert headtrack.choose_camera()[0] == 4
+    assert headtrack.switch_camera() == "Switched to Integrated Camera."
+    assert headtrack.choose_camera()[0] == 0
+
+
+def test_a_camera_is_chosen_by_its_number(two_cameras):
+    assert headtrack.switch_camera(2) == "Switched to Logitech BRIO."
+    assert headtrack.known_cameras() == [BRIO]
+
+
+def test_a_camera_number_that_isnt_there(two_cameras):
+    assert headtrack.switch_camera(3) == "There's no camera 3."
+    assert headtrack.known_cameras() == []
+
+
+def test_next_camera_with_only_one(tmp_path, monkeypatch):
     monkeypatch.setattr(
         headtrack,
         "VIDEO_DEVICES",
-        write_video_devices(
-            tmp_path,
-            {"video0": (0, "Logitech BRIO"), "video4": (0, "UGREEN 15389")},
-        ),
+        write_video_devices(tmp_path / "sys", {"video0": (0, "Integrated Camera")}),
     )
 
-    assert headtrack.camera_index() == 0
-    assert "UGREEN 15389" in readlog().out
+    assert headtrack.switch_camera() == "There's only one camera."
+
+
+def test_speed_is_kept_between_sessions():
+    assert headtrack.speed() == 1.0
+    assert headtrack.change_speed(headtrack.SPEED_STEP) == "Speed increased."
+    assert headtrack.speed() == 1.25
+    assert headtrack.change_speed(1 / headtrack.BIG_SPEED_STEP) == "Speed reduced."
+    assert headtrack.speed() == 0.625
+    assert headtrack.settings.file().read_text().count("speed = 0.625") == 1
+
+
+def test_speed_stays_within_limits():
+    headtrack.settings.set("speed", headtrack.MAX_SPEED)
+    assert headtrack.change_speed(2) == "That's the highest speed."
+    headtrack.settings.set("speed", headtrack.MIN_SPEED)
+    assert headtrack.change_speed(0.5) == "That's the lowest speed."
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        ("faster", 1.25),
+        ("much faster", 2.0),
+        ("slower", 0.8),
+        ("much slower", 0.5),
+    ],
+)
+@patch.object(headtrack, "get_screen_size", return_value=(1920, 1080))
+def test_speed_is_changed_by_voice(mock_screen, command, expected, mock_core_factory):
+    mock_core = mock_core_factory(transcribe_values=[command, "stop tracking"])
+    headtrack.tracking_active = True
+
+    headtrack.listen_for_tracking_commands(mock_core)
+
+    assert headtrack.speed() == expected
+
+
+@pytest.mark.parametrize(
+    ("command", "camera"),
+    [("camera two", 4), ("camera 2", 4), ("next camera", 4), ("camera one", 0)],
+)
+@patch.object(headtrack, "get_screen_size", return_value=(1920, 1080))
+def test_camera_is_chosen_by_voice(
+    mock_screen, command, camera, two_cameras, mock_core_factory
+):
+    mock_core = mock_core_factory(transcribe_values=[command, "stop tracking"])
+    headtrack.tracking_active = True
+
+    headtrack.listen_for_tracking_commands(mock_core)
+
+    assert headtrack.choose_camera()[0] == camera
+
+
+@patch.object(headtrack, "get_screen_size", return_value=(1920, 1080))
+@patch.object(headtrack, "dbus_call", return_value=True)
+def test_settings_replies_cannot_re_trigger_themselves(
+    mock_dbus, mock_screen, two_cameras, mock_core_factory
+):
+    """Tracking keeps listening, so it may hear its own replies, frozen or not."""
+    commands = ["faster", "slower", "next camera", "camera two", "camera five"]
+    mock_core = mock_core_factory(transcribe_values=[*commands, "stop tracking"])
+    headtrack.tracking_active = True
+    headtrack.listen_for_tracking_commands(mock_core)
+    replies = [call.args[0] for call in mock_core.speak.call_args_list[:-1]]
+    before = (headtrack.speed(), headtrack.known_cameras())
+
+    heard = [reply.lower().strip(".") for reply in replies]
+    mock_core = mock_core_factory(transcribe_values=["freeze", *heard, "stop"])
+    headtrack.tracking_active = True
+    headtrack.listen_for_tracking_commands(mock_core)
+
+    assert (headtrack.speed(), headtrack.known_cameras()) == before
+    mock_dbus.assert_not_called()
+
+
+def track(predictions, screen, monkeypatch, cameras_seen=None):
+    """Run the tracking loop over head poses; return where it moved the cursor.
+
+    `cameras_seen`, when given, collects the device numbers opened, and the user
+    switches to camera 2 after the first frame.
+    """
+    frames = iter(predictions)
+    cap = Mock()
+    cap.isOpened.return_value = True
+
+    def read():
+        if cameras_seen is not None and len(cameras_seen) == 1:
+            headtrack.switch_camera(2)
+        try:
+            return True, next(frames)
+        except StopIteration:
+            headtrack.stop_event.set()
+            return False, None
+
+    cap.read.side_effect = read
+    model = Mock()
+    model.predict.side_effect = lambda pose: ([pose[0]], [pose[1]], [0.0])
+    cv2 = Mock()
+    cv2.flip.side_effect = lambda frame, _code: frame
+
+    def capture(index):
+        if cameras_seen is not None:
+            cameras_seen.append(index)
+        return cap
+
+    cv2.VideoCapture.side_effect = capture
+    moves = []
+    monkeypatch.setattr(headtrack, "get_screen_size", lambda: screen)
+    monkeypatch.setattr(headtrack, "dbus_call", lambda *call: moves.append(call))
+    headtrack.tracking_active = True
+    headtrack.stop_event.clear()
+    modules = {"cv2": cv2, "sixdrepnet": Mock(SixDRepNet=Mock(return_value=model))}
+    with patch.dict("sys.modules", modules), patch("time.sleep"):
+        headtrack.run_tracking()
+    return moves
+
+
+# Calibrate looking ahead, then turn right step by step to 19 degrees.
+TURN_RIGHT = [(0.0, 0.0)] * 10 + [(0.0, -float(turn)) for turn in range(1, 20)]
+
+
+def test_the_cursor_travels_the_same_share_of_any_screen(monkeypatch):
+    """A head turn moves the cursor as far across a 4K screen as a laptop's."""
+    small = track(TURN_RIGHT, (1920, 1080), monkeypatch)[-1]
+    large = track(TURN_RIGHT, (3840, 2160), monkeypatch)[-1]
+
+    assert small[0] == "MoveTo"
+    assert small[1] > 1200
+    assert large[1] / 3840 == pytest.approx(small[1] / 1920, abs=0.01)
+
+
+def test_a_higher_speed_moves_the_cursor_further(monkeypatch):
+    normal = track(TURN_RIGHT, (1920, 1080), monkeypatch)[-1][1]
+    headtrack.settings.set("speed", 2.0)
+    fast = track(TURN_RIGHT, (1920, 1080), monkeypatch)[-1][1]
+
+    assert fast - 960 > 1.5 * (normal - 960)
+
+
+def test_tracking_switches_to_the_camera_the_user_picks(two_cameras, monkeypatch):
+    """Picking a camera while tracking opens it, without restarting by hand."""
+    opened = []
+
+    track([(0.0, 0.0)] * 5, (1920, 1080), monkeypatch, cameras_seen=opened)
+
+    assert opened == [0, 4]
+    assert headtrack.known_cameras()[0] == BRIO

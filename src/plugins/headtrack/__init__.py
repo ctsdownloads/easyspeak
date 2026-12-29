@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 
 from easyspeak.core.i18n import translator
+from easyspeak.core.settings import Settings
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +33,11 @@ COMMANDS = [
     _("double click - double click"),
     _("right click - right click"),
     _("recalibrate - reset center position"),
+    _("faster / slower, much faster / much slower - cursor speed"),
+    _("next camera, camera two - switch the camera"),
 ]
+
+settings = Settings(NAME)
 
 core = None
 tracking_active = False
@@ -47,6 +52,32 @@ frozen = False
 NUDGE_AMOUNT = 15
 
 VIDEO_DEVICES = Path("/sys/class/video4linux")
+
+SPEED_STEP = 1.25
+BIG_SPEED_STEP = 2.0
+MIN_SPEED = 0.1
+MAX_SPEED = 10.0
+
+# Head turn to cursor travel, as a share of half the screen per squared degree.
+# At speed 1 these move the cursor as the old fixed 40 and 25 pixels per degree
+# did on a 1920x1080 screen, and as far across any other screen.
+GAIN_X = 1 / 72
+GAIN_Y = 1 / 65
+
+SPOKEN_NUMBERS = {
+    "one": 1,
+    "two": 2,
+    "to": 2,
+    "too": 2,
+    "three": 3,
+    "four": 4,
+    "for": 4,
+    "five": 5,
+    "six": 6,
+    "seven": 7,
+    "eight": 8,
+    "nine": 9,
+}
 
 
 def cameras():
@@ -68,27 +99,118 @@ def cameras():
     return sorted(found)
 
 
-def camera_index():
-    """The camera to open: `EASYSPEAK_CAMERA` when set, else the first found."""
+def camera_id(index, name):
+    """What identifies a camera across boots and docks, unlike its device number.
+
+    For a USB camera that is its maker, model and serial number, plus the
+    interface, as one device may hold two cameras, e.g. a laptop's normal and
+    infrared ones. Any other camera is known by its name.
+    """
+    interface = (VIDEO_DEVICES / f"video{index}" / "device").resolve()
+    usb = interface.parent
+    try:
+        vendor = (usb / "idVendor").read_text().strip()
+        product = (usb / "idProduct").read_text().strip()
+        number = (interface / "bInterfaceNumber").read_text().strip()
+    except OSError:
+        return name
+    try:
+        serial = (usb / "serial").read_text().strip()
+    except OSError:
+        serial = ""
+    return f"usb-{vendor}:{product}-{serial}-{number}"
+
+
+def known_cameras():
+    """The cameras the user has tracked with, most recently used first."""
+    return [line for line in (settings.get("cameras") or "").splitlines() if line]
+
+
+def remember_camera(identity):
+    """Make `identity` the camera tried first next time, keeping the others known."""
+    others = [known for known in known_cameras() if known != identity]
+    if [identity, *others] != known_cameras():
+        settings.set("cameras", "\n".join([identity, *others]))
+
+
+def choose_camera():
+    """The camera to open, as `(index, identity)`.
+
+    That is the most recently used of the connected cameras, else the first one
+    connected. `EASYSPEAK_CAMERA`, a device number, overrides both.
+    """
+    found = [(index, camera_id(index, name)) for index, name in cameras()]
     override = os.environ.get("EASYSPEAK_CAMERA", "").strip()
     if override:
         try:
-            return int(override)
+            index = int(override)
         except ValueError:
             logger.warning("EASYSPEAK_CAMERA is not a camera number: %s", override)
-    found = cameras()
+        else:
+            return index, dict(found).get(index, str(index))
     if not found:
-        return 0
-    index, name = found[0]
-    if len(found) > 1:
-        others = ", ".join(f"{other} ({label})" for other, label in found[1:])
-        logger.info(
-            "Using camera %s (%s). Set EASYSPEAK_CAMERA to use another: %s",
-            index,
-            name,
-            others,
+        return 0, None
+    for known in known_cameras():
+        for index, identity in found:
+            if identity == known:
+                return index, identity
+    return found[0]
+
+
+def switch_camera(number=None):
+    """Track with camera `number` as listed by `cameras`, or the next one.
+
+    Returns the reply to speak, which never starts with "camera" or says "next
+    camera", so hearing it back changes nothing. The tracking loop sees the
+    choice and switches.
+    """
+    found = cameras()
+    if number is None:
+        if len(found) < 2:
+            return _("There's only one camera.")
+        _index, current = choose_camera()
+        ids = [camera_id(index, name) for index, name in found]
+        number = (ids.index(current) + 1 if current in ids else 0) % len(found) + 1
+    if not 1 <= number <= len(found):
+        return _("There's no camera {number}.").format(number=number)
+    index, name = found[number - 1]
+    remember_camera(camera_id(index, name))
+    return _("Switched to {name}.").format(name=name)
+
+
+def speed():
+    """How fast the cursor follows the head, 1 being the default."""
+    return settings.get_float("speed", 1.0)
+
+
+def change_speed(factor):
+    """Multiply the cursor speed by `factor`, within limits; returns the reply.
+
+    Tracking keeps listening, so no reply contains a word that changes the speed.
+    """
+    new = round(min(MAX_SPEED, max(MIN_SPEED, speed() * factor)), 3)
+    if new == speed():
+        return (
+            _("That's the highest speed.")
+            if factor > 1
+            else _("That's the lowest speed.")
         )
-    return index
+    settings.set("speed", new)
+    return _("Speed increased.") if factor > 1 else _("Speed reduced.")
+
+
+def spoken_number(word):
+    """The number a spoken word or digits stand for, or None."""
+    return int(word) if word.isdigit() else SPOKEN_NUMBERS.get(word)
+
+
+def open_camera(cv2, index):
+    """Open camera `index` for tracking, at a size the model handles quickly."""
+    cap = cv2.VideoCapture(index)
+    cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+    cap.set(cv2.CAP_PROP_FPS, 30)
+    return cap
 
 
 class OneEuroFilter:
@@ -230,15 +352,16 @@ def run_tracking():
     SCREEN_W, SCREEN_H = get_screen_size()
     logger.debug("Screen: %sx%s", SCREEN_W, SCREEN_H)
 
-    cap = cv2.VideoCapture(camera_index())
-    cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
-    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
-    cap.set(cv2.CAP_PROP_FPS, 30)
+    index, camera = choose_camera()
+    cap = open_camera(cv2, index)
 
     if not cap.isOpened():
         logger.warning("Cannot open the webcam for head tracking.")
         give_up(_("I couldn't open the webcam."))
         return
+    if camera:
+        remember_camera(camera)
+        logger.info("Tracking with camera %s (%s)", index, camera)
     tracking_started.set()
 
     filter_yaw = OneEuroFilter(freq=30.0, min_cutoff=0.8, beta=0.005)
@@ -258,9 +381,6 @@ def run_tracking():
     center_yaw = None
     center_pitch = None
 
-    # Settings
-    SENSITIVITY_X = 40.0  # Pixels per degree
-    SENSITIVITY_Y = 25.0
     DEAD_ZONE = 3.0  # Degrees - ignore small movements
 
     # Initialize cursor position
@@ -275,6 +395,19 @@ def run_tracking():
     calibration_pitch = 0.0
 
     while tracking_active and not stop_event.is_set():
+        if camera and known_cameras()[:1] != [camera]:
+            index, chosen = choose_camera()
+            if chosen != camera:
+                cap.release()
+                cap = open_camera(cv2, index)
+                camera = chosen
+                center_yaw = None
+                calibration_frames = 0
+                calibration_yaw = calibration_pitch = 0.0
+                yaw_buffer.clear()
+                pitch_buffer.clear()
+                prev_yaw = prev_pitch = None
+
         ret, frame = cap.read()
         if not ret:
             continue
@@ -356,9 +489,9 @@ def run_tracking():
             sign = 1 if offset_pitch > 0 else -1
             offset_pitch = sign * (abs(offset_pitch) ** EXPO)
 
-        # Map to cursor position (reduced sensitivity since expo amplifies)
-        target_x = SCREEN_W // 2 + (offset_yaw * SENSITIVITY_X / 3)
-        target_y = SCREEN_H // 2 + (offset_pitch * SENSITIVITY_Y / 3)
+        gain = speed()
+        target_x = SCREEN_W / 2 * (1 + offset_yaw * GAIN_X * gain)
+        target_y = SCREEN_H / 2 * (1 + offset_pitch * GAIN_Y * gain)
 
         # Clamped before dampening, which reads the distance to each edge.
         target_x = max(0, min(SCREEN_W - 1, target_x))
@@ -530,7 +663,7 @@ def listen_for_tracking_commands(core):
         "tracking",
         prompt=(
             "click double click right click freeze go nudge up down left "
-            "right recalibrate stop tracking close cancel"
+            "right recalibrate faster slower next camera stop tracking close cancel"
         ),
         timeout=10,
         idle_timeout=30,
@@ -561,6 +694,19 @@ def listen_for_tracking_commands(core):
             stop_tracking()
             core.speak(_("Stopped"))
             return
+
+        words = cmd_lower.split()
+        if "next camera" in cmd_lower:
+            core.speak(switch_camera())
+            continue
+        if len(words) == 2 and words[0] == "camera" and spoken_number(words[1]):
+            core.speak(switch_camera(spoken_number(words[1])))
+            continue
+
+        if "faster" in words or "slower" in words:
+            step = BIG_SPEED_STEP if "much" in words else SPEED_STEP
+            core.speak(change_speed(step if "faster" in words else 1 / step))
+            continue
 
         # Freeze/Go
         if any(w in cmd_lower for w in ["freeze", "free", "rees", "frees"]):
