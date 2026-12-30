@@ -21,6 +21,9 @@ msgstr "Tracciamento già attivo"
 msgid "Camera"
 msgstr "Fotocamera"
 
+msgid "Check that it's connected."
+msgstr "Controlla che sia collegata."
+
 msgid "Cursor speed"
 msgstr "Velocità del puntatore"
 
@@ -42,11 +45,20 @@ msgstr "Il tracciamento della testa non è installato."
 msgid "Here are the settings."
 msgstr "Ecco le impostazioni."
 
+msgid "I can't find a camera. Connect one, then start tracking again."
+msgstr "Non trovo nessuna fotocamera. Collegane una, poi riavvia il tracciamento."
+
 msgid "I couldn't open the webcam."
 msgstr "Non sono riuscito ad aprire la webcam."
 
 msgid "Not tracking"
 msgstr "Tracciamento non attivo"
+
+msgid "Open its cover or the laptop lid."
+msgstr "Apri il suo copriobiettivo o il coperchio del portatile."
+
+msgid "Or pick another camera below."
+msgstr "Oppure scegli un'altra fotocamera qui sotto."
 
 msgid "Recalibrating"
 msgstr "Ricalibro"
@@ -88,6 +100,12 @@ msgstr "È la velocità massima."
 
 msgid "That's the lowest speed."
 msgstr "È la velocità minima."
+
+msgid "The camera only sees darkness."
+msgstr "La fotocamera vede solo buio."
+
+msgid "The camera stopped sending pictures."
+msgstr "La fotocamera non invia più immagini."
 
 msgid "The settings window isn't open."
 msgstr "La finestra delle impostazioni non è aperta."

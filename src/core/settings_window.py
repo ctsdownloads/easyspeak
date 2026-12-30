@@ -2,10 +2,13 @@
 
 [`core.settings_dialog`][core.settings_dialog] starts it in its own process and
 writes it one JSON message per line: the window's title, a description and the
-controls as they are now. Once showing, the window writes back
-`{"ready": true}`, then a line `{"key": ..., "value": ...}` for each change the
-user makes, a choice's value being the position of the option picked. It quits
-when told to, when closed, or when EasySpeak is gone.
+controls as they are now; or `{"picture": ...}`, a base64 JPEG image to show
+above the controls; or `{"notice": ...}`, a text to show in the picture's
+place. Started with `--picture`, it keeps room for the picture from the start.
+Once showing, the window writes back `{"ready": true}`, then a line
+`{"key": ..., "value": ...}` for each change the user makes, a choice's value
+being the position of the option picked. It quits when told to, when closed, or
+when EasySpeak is gone.
 
 Everything GUI is imported inside [`main`][core.settings_window.main], so the
 module stays importable without PyGObject or a display. Like the About dialog it
@@ -13,12 +16,14 @@ runs in the system's Python, which can be as old as 3.10; `just
 check-system-python` keeps it loading there.
 """
 
+import base64
 import contextlib
 import json
 import math
 import sys
 
 APP_ID = "io.github.ctsdownloads.EasySpeak.Settings"
+PICTURE_SIZE = 320
 
 
 def slider_position(value, low, high):
@@ -53,7 +58,7 @@ def main():  # pragma: no cover - needs libadwaita and a display; run live
 
     gi.require_version("Gtk", "4.0")
     gi.require_version("Adw", "1")
-    from gi.repository import Adw, Gio, GLib, Gtk
+    from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
     app = Adw.Application.new(APP_ID, Gio.ApplicationFlags.NON_UNIQUE)
     state = {}
@@ -70,6 +75,17 @@ def main():  # pragma: no cover - needs libadwaita and a display; run live
         state["box"].remove(state["page"])
         state["box"].append(page)
         state["page"] = page
+
+    def show(picture):
+        data = GLib.Bytes.new(base64.b64decode(picture, validate=True))
+        state["picture"].set_from_paintable(Gdk.Texture.new_from_bytes(data))
+        state["picture"].set_visible(True)
+        state["notice"].set_visible(False)
+
+    def notify(text):
+        state["notice_text"].set_label(text)
+        state["notice"].set_visible(True)
+        state["picture"].set_visible(False)
 
     def row(control):
         key = control["key"]
@@ -101,8 +117,14 @@ def main():  # pragma: no cover - needs libadwaita and a display; run live
         if not line:
             app.quit()
             return False
-        with contextlib.suppress(ValueError, KeyError, TypeError):
-            build(json.loads(line))
+        with contextlib.suppress(ValueError, KeyError, TypeError, GLib.Error):
+            message = json.loads(line)
+            if "picture" in message:
+                show(message["picture"])
+            elif "notice" in message:
+                notify(message["notice"])
+            else:
+                build(message)
         return True
 
     def activate(app):
@@ -110,10 +132,43 @@ def main():  # pragma: no cover - needs libadwaita and a display; run live
         window.set_default_size(480, -1)
         box = Gtk.Box.new(Gtk.Orientation.VERTICAL, 0)
         box.append(Adw.HeaderBar.new())
+        picture = Gtk.Image.new()
+        picture.set_pixel_size(PICTURE_SIZE)
+        picture.set_size_request(PICTURE_SIZE, PICTURE_SIZE)
+        picture.set_margin_top(12)
+        picture.set_visible("--picture" in sys.argv)
+        box.append(picture)
+        notice = Gtk.Box.new(Gtk.Orientation.VERTICAL, 12)
+        notice.set_size_request(-1, PICTURE_SIZE)
+        notice.set_valign(Gtk.Align.CENTER)
+        notice.set_margin_top(12)
+        notice.set_margin_start(24)
+        notice.set_margin_end(24)
+        notice.set_visible(False)
+        icon = Gtk.Image.new_from_icon_name("camera-disabled-symbolic")
+        icon.set_pixel_size(64)
+        icon.set_vexpand(True)
+        icon.set_valign(Gtk.Align.END)
+        notice.append(icon)
+        notice_text = Gtk.Label.new("")
+        notice_text.set_wrap(True)
+        notice_text.set_justify(Gtk.Justification.CENTER)
+        notice_text.set_vexpand(True)
+        notice_text.set_valign(Gtk.Align.START)
+        notice_text.add_css_class("title-4")
+        notice.append(notice_text)
+        box.append(notice)
         page = Adw.PreferencesPage.new()
         box.append(page)
         window.set_content(box)
-        state.update(window=window, box=box, page=page)
+        state.update(
+            window=window,
+            box=box,
+            page=page,
+            picture=picture,
+            notice=notice,
+            notice_text=notice_text,
+        )
         channel = GLib.IOChannel.unix_new(sys.stdin.fileno())
         GLib.io_add_watch(
             channel,

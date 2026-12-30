@@ -170,6 +170,11 @@ Head tracking remembers the camera and cursor speed you choose by voice
 model and serial number, so with several setups, e.g. a laptop on different
 docks, it picks the camera you last used among those connected. Where it
 can't tell, the settings window comes up, also on saying "tracking settings".
+It shows what the camera sees, the part tracking looks at. While it's open,
+the cursor stays put; once it closes, tracking takes the way you look at the
+screen then as straight ahead. If the camera only sees darkness, e.g. behind a
+closed cover or laptop lid, or stops sending pictures, the window comes up to
+say so and what to do.
 
 | Variable           | Default    | Effect                                    |
 | ------------------ | ---------- | ----------------------------------------- |
