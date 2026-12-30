@@ -55,6 +55,18 @@ NUDGE_AMOUNT = 15
 
 VIDEO_DEVICES = Path("/sys/class/video4linux")
 
+# The camera picture in the settings window: its size in pixels, and how long
+# to wait at least between two pictures.
+PREVIEW_SIZE = 320
+PREVIEW_INTERVAL = 0.03
+
+# A camera behind a closed cover or laptop lid sends nearly black pictures: their
+# average brightness, from 0 to 255, stays below this.
+DARK_LEVEL = 10
+# How many dark pictures or failed reads in a row, about a second's worth, before
+# the user is told.
+TROUBLE_FRAMES = 30
+
 SPEED_STEP = 1.25
 BIG_SPEED_STEP = 2.0
 MIN_SPEED = 0.1
@@ -230,6 +242,7 @@ dialog = SettingsDialog(
         'Say "camera two", "next camera", "faster" or "slower" to change these, '
         'and "close" to hide this window.'
     ),
+    picture=True,
 )
 
 
@@ -251,6 +264,38 @@ def open_camera(cv2, index):
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
     cap.set(cv2.CAP_PROP_FPS, 30)
     return cap
+
+
+def preview(cv2, frame):
+    """The part of `frame` tracking looks at, as a JPEG image; None if it fails.
+
+    That's the square in the middle, which the model crops.
+    """
+    height, width = frame.shape[:2]
+    side = min(height, width)
+    top, left = (height - side) // 2, (width - side) // 2
+    square = frame[top : top + side, left : left + side]
+    picture = cv2.resize(square, (PREVIEW_SIZE, PREVIEW_SIZE))
+    encoded, jpeg = cv2.imencode(".jpg", picture)
+    return jpeg.tobytes() if encoded else None
+
+
+def is_dark(frame):
+    """Whether `frame` is nearly black, as from a covered camera."""
+    return bool(frame.mean() < DARK_LEVEL)
+
+
+def report_trouble(problem, remedy):
+    """Tell the user in the settings window, opening it if needed, what's wrong.
+
+    With other cameras connected, the notice also points to them.
+    """
+    notice = f"{problem} {remedy}"
+    if len(cameras()) > 1:
+        notice += " " + _("Or pick another camera below.")
+    logger.warning("Head tracking: %s", notice)
+    if dialog.is_open() or dialog.open(setting_controls()):
+        dialog.show_notice(notice)
 
 
 class OneEuroFilter:
@@ -361,7 +406,16 @@ def give_up(reason):
 
 
 def run_tracking():
-    """Main tracking loop."""
+    """Main tracking loop.
+
+    While the settings window is open, it only shows what the camera sees, at
+    full speed and without the work of tracking, and the cursor stays put. Once
+    the window closes, tracking calibrates anew, as the user looks at the screen.
+    A camera that stops sending pictures, e.g. unplugged by its privacy shutter,
+    is looked up again by its id, as it may come back under another number;
+    meanwhile, another connected camera stands in. The window always shows the
+    camera in use.
+    """
     global tracking_active, stop_event, cursor_x, cursor_y, frozen
 
     try:
@@ -397,7 +451,10 @@ def run_tracking():
 
     if not cap.isOpened():
         logger.warning("Cannot open the webcam for head tracking.")
-        give_up(_("I couldn't open the webcam."))
+        if cameras():
+            give_up(_("I couldn't open the webcam."))
+        else:
+            give_up(_("I can't find a camera. Connect one, then start tracking again."))
         return
     if camera:
         remember_camera(camera)
@@ -433,6 +490,9 @@ def run_tracking():
     calibration_frames = 0
     calibration_yaw = 0.0
     calibration_pitch = 0.0
+    next_preview = 0.0
+    misses = dark = 0
+    start_over = False
 
     while tracking_active and not stop_event.is_set():
         if camera and known_cameras()[:1] != [camera]:
@@ -441,18 +501,59 @@ def run_tracking():
                 cap.release()
                 cap = open_camera(cv2, index)
                 camera = chosen
-                center_yaw = None
-                calibration_frames = 0
-                calibration_yaw = calibration_pitch = 0.0
-                yaw_buffer.clear()
-                pitch_buffer.clear()
-                prev_yaw = prev_pitch = None
+                start_over = True
+                dialog.update(setting_controls())
 
         ret, frame = cap.read()
         if not ret:
+            misses += 1
+            if misses % TROUBLE_FRAMES == 0:
+                if misses == TROUBLE_FRAMES:
+                    report_trouble(
+                        _("The camera stopped sending pictures."),
+                        _("Check that it's connected."),
+                    )
+                cap.release()
+                index, chosen = choose_camera()
+                if chosen is not None:
+                    cap = open_camera(cv2, index)
+                    if chosen != camera:
+                        camera = chosen
+                        start_over = True
+                        dialog.update(setting_controls())
+            time.sleep(0.033)
             continue
+        misses = 0
 
         frame = cv2.flip(frame, 1)  # Mirror
+
+        if is_dark(frame):
+            dark += 1
+            if dark == TROUBLE_FRAMES:
+                report_trouble(
+                    _("The camera only sees darkness."),
+                    _("Open its cover or the laptop lid."),
+                )
+            continue
+        dark = 0
+
+        if dialog.is_open():
+            if time.monotonic() >= next_preview:
+                next_preview = time.monotonic() + PREVIEW_INTERVAL
+                picture = preview(cv2, frame)
+                if picture:
+                    dialog.show_picture(picture)
+            start_over = True
+            continue
+
+        if start_over:
+            start_over = False
+            center_yaw = None
+            calibration_frames = 0
+            calibration_yaw = calibration_pitch = 0.0
+            yaw_buffer.clear()
+            pitch_buffer.clear()
+            prev_yaw = prev_pitch = None
 
         pitch, yaw, _roll = model.predict(frame)
 

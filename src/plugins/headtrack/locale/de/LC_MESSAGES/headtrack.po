@@ -21,6 +21,9 @@ msgstr "Verfolgung läuft bereits"
 msgid "Camera"
 msgstr "Kamera"
 
+msgid "Check that it's connected."
+msgstr "Prüfe, ob sie angeschlossen ist."
+
 msgid "Cursor speed"
 msgstr "Zeigergeschwindigkeit"
 
@@ -44,11 +47,22 @@ msgstr "Die Kopfbewegungsverfolgung ist nicht installiert."
 msgid "Here are the settings."
 msgstr "Hier sind die Einstellungen."
 
+msgid "I can't find a camera. Connect one, then start tracking again."
+msgstr ""
+"Ich finde keine Kamera. Schließe eine an und starte die Kopfsteuerung "
+"dann erneut."
+
 msgid "I couldn't open the webcam."
 msgstr "Ich konnte die Webcam nicht öffnen."
 
 msgid "Not tracking"
 msgstr "Keine Verfolgung aktiv"
+
+msgid "Open its cover or the laptop lid."
+msgstr "Öffne ihre Abdeckung oder den Laptopdeckel."
+
+msgid "Or pick another camera below."
+msgstr "Oder wähle unten eine andere Kamera."
 
 msgid "Recalibrating"
 msgstr "Neu kalibrieren"
@@ -90,6 +104,12 @@ msgstr "Das ist die höchste Geschwindigkeit."
 
 msgid "That's the lowest speed."
 msgstr "Das ist die niedrigste Geschwindigkeit."
+
+msgid "The camera only sees darkness."
+msgstr "Die Kamera sieht nur Dunkelheit."
+
+msgid "The camera stopped sending pictures."
+msgstr "Die Kamera liefert keine Bilder mehr."
 
 msgid "The settings window isn't open."
 msgstr "Das Einstellungsfenster ist nicht offen."

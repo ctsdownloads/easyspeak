@@ -21,6 +21,9 @@ msgstr "El seguimiento ya está activo"
 msgid "Camera"
 msgstr "Cámara"
 
+msgid "Check that it's connected."
+msgstr "Comprueba que esté conectada."
+
 msgid "Cursor speed"
 msgstr "Velocidad del puntero"
 
@@ -44,11 +47,22 @@ msgstr "El seguimiento de la cabeza no está instalado."
 msgid "Here are the settings."
 msgstr "Aquí están los ajustes."
 
+msgid "I can't find a camera. Connect one, then start tracking again."
+msgstr ""
+"No encuentro ninguna cámara. Conecta una y vuelve a iniciar el "
+"seguimiento."
+
 msgid "I couldn't open the webcam."
 msgstr "No he podido abrir la webcam."
 
 msgid "Not tracking"
 msgstr "Seguimiento inactivo"
+
+msgid "Open its cover or the laptop lid."
+msgstr "Abre su tapa o la del portátil."
+
+msgid "Or pick another camera below."
+msgstr "O elige otra cámara abajo."
 
 msgid "Recalibrating"
 msgstr "Recalibrando"
@@ -90,6 +104,12 @@ msgstr "Es la velocidad máxima."
 
 msgid "That's the lowest speed."
 msgstr "Es la velocidad mínima."
+
+msgid "The camera only sees darkness."
+msgstr "La cámara solo ve oscuridad."
+
+msgid "The camera stopped sending pictures."
+msgstr "La cámara ha dejado de enviar imágenes."
 
 msgid "The settings window isn't open."
 msgstr "La ventana de ajustes no está abierta."

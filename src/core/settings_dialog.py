@@ -4,10 +4,13 @@ The window is drawn by [`core.settings_window`][core.settings_window] in its
 own process, for the same reasons as the About dialog. A plugin describes its
 controls, a choice from a list or a number on a slider, and gets told of every
 change the user makes in the window; changes made by voice it sends with
-`update`, so the window always shows what is in effect. Storing the values is
-up to the plugin, through [`core.settings`][core.settings].
+`update`, so the window always shows what is in effect. A picture above the
+controls, such as a camera's view, it sends with `show_picture`, and a notice
+in its place, such as what's wrong with the camera, with `show_notice`. Storing
+the values is up to the plugin, through [`core.settings`][core.settings].
 """
 
+import base64
 import json
 import logging
 import os
@@ -36,14 +39,18 @@ class SettingsDialog:
     """A settings window titled `title`; `on_change(key, value)` hears its changes.
 
     `description` is shown above the controls, e.g. to name the voice commands.
+    With `picture`, the window keeps room above them for `show_picture`, so the
+    controls stay in view when the first picture comes.
     """
 
-    def __init__(self, title, on_change, description=""):
+    def __init__(self, title, on_change, description="", *, picture=False):
         """Prepare the window, which opens only when asked to."""
         self.title = title
         self.on_change = on_change
         self.description = description
+        self.picture = picture
         self._window = None
+        self._writing = threading.Lock()
 
     def is_open(self):
         """Whether the window is showing."""
@@ -63,7 +70,7 @@ class SettingsDialog:
         python = os.environ.get("EASYSPEAK_ATSPI_PYTHON", sys.executable)
         try:
             window = subprocess.Popen(
-                [python, WINDOW_HELPER],
+                [python, WINDOW_HELPER, *(["--picture"] if self.picture else [])],
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 text=True,
@@ -87,16 +94,35 @@ class SettingsDialog:
 
     def update(self, controls):
         """Show `controls` as they are now, e.g. after a change made by voice."""
-        if not self.is_open():
+        self._send(
+            {
+                "title": self.title,
+                "description": self.description,
+                "controls": controls,
+            }
+        )
+
+    def show_picture(self, jpeg):
+        """Show the JPEG image `jpeg` above the controls, e.g. a camera's view."""
+        self._send({"picture": base64.b64encode(jpeg).decode("ascii")})
+
+    def show_notice(self, text):
+        """Show `text` where the picture goes, until the next picture."""
+        self._send({"notice": text})
+
+    def _send(self, message):
+        """Write `message` to the window, if it's showing, as one whole line.
+
+        Plugins send from more than one thread, e.g. pictures from a camera loop
+        and controls after a voice command.
+        """
+        window = self._window
+        if window is None or window.poll() is not None:
             return
-        message = {
-            "title": self.title,
-            "description": self.description,
-            "controls": controls,
-        }
         try:
-            self._window.stdin.write(json.dumps(message) + "\n")
-            self._window.stdin.flush()
+            with self._writing:
+                window.stdin.write(json.dumps(message) + "\n")
+                window.stdin.flush()
         except OSError:
             logger.debug("The settings window is gone.")
 

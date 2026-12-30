@@ -4,9 +4,12 @@ import importlib
 import time
 from unittest.mock import Mock, patch
 
+import numpy as np
 import pytest
 
 headtrack = importlib.import_module("easyspeak.plugins.headtrack")
+real_is_dark = headtrack.is_dark
+real_dialog = headtrack.dialog
 
 
 @pytest.fixture(autouse=True)
@@ -19,9 +22,21 @@ def no_cameras(tmp_path, monkeypatch):
 @pytest.fixture(autouse=True)
 def window(monkeypatch):
     """Stand in for the settings window, so no test opens a real one."""
-    window = Mock(**{"open.return_value": True, "close.return_value": True})
+    window = Mock(
+        **{
+            "open.return_value": True,
+            "close.return_value": True,
+            "is_open.return_value": False,
+        }
+    )
     monkeypatch.setattr(headtrack, "dialog", window)
     return window
+
+
+@pytest.fixture(autouse=True)
+def bright_pictures(monkeypatch):
+    """The stand-in camera pictures aren't images; take them all as well lit."""
+    monkeypatch.setattr(headtrack, "is_dark", lambda frame: False)
 
 
 @pytest.fixture(autouse=True)
@@ -768,7 +783,7 @@ def test_run_tracking_scenarios(
 
 @patch.object(headtrack, "get_screen_size", return_value=(1920, 1080))
 def test_run_tracking_reports_a_webcam_that_wont_open(
-    mock_screen_size, mock_core, monkeypatch
+    mock_screen_size, mock_core, monkeypatch, two_cameras
 ):
     """When the webcam won't open then tracking ends and the reason is handed back."""
     mock_cv2 = Mock()
@@ -783,6 +798,21 @@ def test_run_tracking_reports_a_webcam_that_wont_open(
     assert headtrack.start_failure == "I couldn't open the webcam."
     assert headtrack.tracking_started.is_set()
     mock_core.speak.assert_not_called()
+
+
+@patch.object(headtrack, "get_screen_size", return_value=(1920, 1080))
+def test_run_tracking_without_any_camera(mock_screen_size, monkeypatch):
+    """With no camera connected, the user hears what to do."""
+    mock_cv2 = Mock()
+    mock_cv2.VideoCapture.return_value.isOpened.return_value = False
+    headtrack.tracking_active = True
+
+    with patch.dict("sys.modules", {"cv2": mock_cv2, "sixdrepnet": Mock()}):
+        headtrack.run_tracking()
+
+    assert headtrack.start_failure == (
+        "I can't find a camera. Connect one, then start tracking again."
+    )
 
 
 def test_run_tracking_reports_when_it_isnt_installed(mock_core, readlog, monkeypatch):
@@ -1194,29 +1224,35 @@ def test_settings_replies_cannot_re_trigger_themselves(
     mock_dbus.assert_not_called()
 
 
-def track(predictions, screen, monkeypatch, cameras_seen=None):
+def track(
+    predictions, screen, monkeypatch, cameras_seen=None, cv2=None, meanwhile=None
+):
     """Run the tracking loop over head poses; return where it moved the cursor.
 
     `cameras_seen`, when given, collects the device numbers opened, and the user
-    switches to camera 2 after the first frame.
+    switches to camera 2 after the first frame, unless `meanwhile` runs before
+    each picture instead. A pose of None is a picture the camera failed to send.
     """
     frames = iter(predictions)
     cap = Mock()
     cap.isOpened.return_value = True
 
     def read():
-        if cameras_seen is not None and len(cameras_seen) == 1:
+        if meanwhile:
+            meanwhile()
+        elif cameras_seen is not None and len(cameras_seen) == 1:
             headtrack.switch_camera(2)
         try:
-            return True, next(frames)
+            pose = next(frames)
         except StopIteration:
             headtrack.stop_event.set()
             return False, None
+        return pose is not None, pose
 
     cap.read.side_effect = read
     model = Mock()
     model.predict.side_effect = lambda pose: ([pose[0]], [pose[1]], [0.0])
-    cv2 = Mock()
+    cv2 = cv2 or Mock()
     cv2.flip.side_effect = lambda frame, _code: frame
 
     def capture(index):
@@ -1326,6 +1362,10 @@ def test_the_settings_window_opens_on_a_new_setup(
     assert (shown in replies) is opened
 
 
+def test_the_settings_window_keeps_room_for_the_camera():
+    assert real_dialog.picture is True
+
+
 @pytest.mark.parametrize(
     ("command", "result", "reply"),
     [
@@ -1393,3 +1433,151 @@ def test_stopping_tracking_closes_the_settings_window(window):
 
 def test_without_a_camera_there_is_nothing_to_choose():
     assert headtrack.new_setup() is False
+
+
+def test_the_preview_is_the_square_tracking_looks_at():
+    """The middle of the picture, as the model crops it."""
+    cv2 = Mock()
+    cv2.resize.side_effect = lambda square, size: np.zeros((*size, 3))
+    cv2.imencode.return_value = (True, np.frombuffer(b"jpeg", dtype=np.uint8))
+    frame = np.zeros((480, 640, 3))
+    frame[:, 80:560] = 1
+
+    jpeg = headtrack.preview(cv2, frame)
+
+    square = cv2.resize.call_args.args[0]
+    assert square.shape == (480, 480, 3)
+    assert square.min() == 1
+    assert jpeg == b"jpeg"
+
+
+def test_a_preview_that_fails_to_encode():
+    cv2 = Mock()
+    cv2.imencode.return_value = (False, None)
+
+    assert headtrack.preview(cv2, np.zeros((480, 640, 3))) is None
+
+
+def test_a_dark_picture():
+    """A covered camera's picture is nearly black; a dim room's isn't."""
+    dim_room = np.full((480, 640, 3), 75, dtype=np.uint8)
+    covered = np.full((480, 640, 3), 2, dtype=np.uint8)
+
+    assert real_is_dark(covered) is True
+    assert real_is_dark(dim_room) is False
+
+
+def test_the_open_window_shows_what_the_camera_sees(monkeypatch, window):
+    window.is_open.return_value = True
+    monkeypatch.setattr(headtrack, "preview", lambda *args: b"jpeg")
+
+    track(TURN_RIGHT, (1920, 1080), monkeypatch)
+
+    window.show_picture.assert_called_with(b"jpeg")
+    assert window.show_picture.call_count < len(TURN_RIGHT)
+
+
+def test_the_cursor_stays_put_while_the_window_is_open(monkeypatch, window):
+    """Showing the camera is all the loop does then, so the picture runs smoothly."""
+    window.is_open.return_value = True
+    monkeypatch.setattr(headtrack, "preview", lambda *args: b"jpeg")
+
+    assert track(TURN_RIGHT, (1920, 1080), monkeypatch) == []
+
+
+def test_tracking_calibrates_anew_once_the_window_closes(monkeypatch, window):
+    """The head turned right while the window was open is the new straight ahead."""
+    window.is_open.side_effect = [False] * 10 + [True] * 5 + [False] * 100
+    monkeypatch.setattr(headtrack, "preview", lambda *args: b"jpeg")
+    ahead, turned = [(0.0, 0.0)] * 10, [(0.0, -19.0)] * 30
+
+    moves = track(ahead + turned, (1920, 1080), monkeypatch)
+
+    assert moves
+    assert {x for _move, x, _y in moves} == {960}
+
+
+def test_a_closed_window_gets_no_pictures(monkeypatch, window):
+    track(TURN_RIGHT, (1920, 1080), monkeypatch)
+
+    window.show_picture.assert_not_called()
+
+
+def test_a_covered_camera_is_reported(monkeypatch, window, two_cameras):
+    """The window opens to say what's wrong, and the cursor stays put."""
+    monkeypatch.setattr(headtrack, "is_dark", lambda frame: True)
+    frames = TURN_RIGHT + [(0.0, -19.0)] * headtrack.TROUBLE_FRAMES
+
+    moves = track(frames, (1920, 1080), monkeypatch)
+
+    assert moves == []
+    window.open.assert_called_once()
+    window.show_notice.assert_called_once_with(
+        "The camera only sees darkness. Open its cover or the laptop lid. "
+        "Or pick another camera below."
+    )
+
+
+def test_a_camera_that_stops_sending_pictures(
+    monkeypatch, window, readlog, two_cameras
+):
+    """It's reported once, and opened again in the hope it comes back."""
+    window.is_open.return_value = True
+    cv2 = Mock()
+    track([None] * (2 * headtrack.TROUBLE_FRAMES), (1920, 1080), monkeypatch, cv2=cv2)
+
+    window.show_notice.assert_called_once_with(
+        "The camera stopped sending pictures. Check that it's connected. "
+        "Or pick another camera below."
+    )
+    assert cv2.VideoCapture.call_count == 3
+    assert "stopped sending pictures" in readlog().out
+
+
+def test_a_camera_unplugged_comes_back_under_another_number(
+    monkeypatch, window, two_cameras
+):
+    """A privacy shutter unplugs the camera; once open again, tracking finds it."""
+    headtrack.remember_camera(BRIO)
+    sysfs = headtrack.VIDEO_DEVICES
+    opened = []
+    reads = []
+    gone = [None] * headtrack.TROUBLE_FRAMES
+
+    def unplug_and_back():
+        reads.append(None)
+        if len(reads) == 2:
+            (sysfs / "video4").rename(sysfs.parent / "unplugged")
+        if len(reads) == len(gone) + 2:
+            (sysfs.parent / "unplugged").rename(sysfs / "video6")
+
+    cv2 = Mock()
+    track(
+        [(0.0, 0.0)] + gone + [(0.0, 0.0)] * 3,
+        (1920, 1080),
+        monkeypatch,
+        cameras_seen=opened,
+        cv2=cv2,
+        meanwhile=unplug_and_back,
+    )
+
+    assert opened == [4, 0, 6]
+    meanwhile, now = (call.args[0][0] for call in window.update.call_args_list)
+    assert (meanwhile["options"], meanwhile["value"]) == (["1. Integrated Camera"], 0)
+    assert now["options"][now["value"]] == "2. Logitech BRIO"
+
+
+def test_without_any_camera_left_none_is_opened(monkeypatch, window):
+    cv2 = Mock()
+    track([None] * (2 * headtrack.TROUBLE_FRAMES), (1920, 1080), monkeypatch, cv2=cv2)
+
+    assert cv2.VideoCapture.call_count == 1
+
+
+def test_trouble_with_the_window_unable_to_open(monkeypatch, window):
+    """Then the log is the only place it's told."""
+    window.open.return_value = False
+
+    headtrack.report_trouble("Something's wrong.", "Fix it.")
+
+    window.show_notice.assert_not_called()
