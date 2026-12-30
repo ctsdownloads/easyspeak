@@ -21,6 +21,9 @@ msgstr "Suivi déjà actif"
 msgid "Camera"
 msgstr "Caméra"
 
+msgid "Check that it's connected."
+msgstr "Vérifiez qu'elle est bien branchée."
+
 msgid "Cursor speed"
 msgstr "Vitesse du pointeur"
 
@@ -42,11 +45,20 @@ msgstr "Le suivi de la tête n'est pas installé."
 msgid "Here are the settings."
 msgstr "Voici les réglages."
 
+msgid "I can't find a camera. Connect one, then start tracking again."
+msgstr "Je ne trouve aucune caméra. Branchez-en une, puis relancez le suivi."
+
 msgid "I couldn't open the webcam."
 msgstr "Je n'ai pas pu ouvrir la webcam."
 
 msgid "Not tracking"
 msgstr "Suivi inactif"
+
+msgid "Open its cover or the laptop lid."
+msgstr "Ouvrez son cache ou l'écran du portable."
+
+msgid "Or pick another camera below."
+msgstr "Ou choisissez une autre caméra ci-dessous."
 
 msgid "Recalibrating"
 msgstr "Je recalibre"
@@ -88,6 +100,12 @@ msgstr "C'est la vitesse maximale."
 
 msgid "That's the lowest speed."
 msgstr "C'est la vitesse minimale."
+
+msgid "The camera only sees darkness."
+msgstr "La caméra ne voit que du noir."
+
+msgid "The camera stopped sending pictures."
+msgstr "La caméra n'envoie plus d'images."
 
 msgid "The settings window isn't open."
 msgstr "La fenêtre des réglages n'est pas ouverte."
