@@ -23,6 +23,7 @@ has extension-helpers.js
 has grid.js
 has windows.js
 has screenshot.js
+has trail.js
 has indicator.js
 has prefs.js
 has metadata.json

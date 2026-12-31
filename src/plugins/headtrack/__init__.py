@@ -43,6 +43,7 @@ COMMANDS = [
     _("next camera, camera two - switch the camera"),
     _("tracking settings, close, done - show or close the settings window"),
     _("always show, don't always show - open the settings window on every start"),
+    _("show trail, hide trail - mark where the cursor moves"),
 ]
 
 settings = Settings(NAME)
@@ -274,6 +275,24 @@ def set_always_show(value):
     )
 
 
+def trail():
+    """Whether dots that fade mark where the cursor goes while tracking."""
+    return settings.get_bool("trail", default=True)
+
+
+def set_trail(value):
+    """Mark where the cursor goes, or not; returns the reply.
+
+    Tracking keeps listening, so neither reply contains the word that sets this.
+    """
+    settings.set("trail", value)
+    if tracking_active:
+        dbus_call("ShowTrail" if value else "HideTrail")
+    return (
+        _("The cursor leaves a track.") if value else _("The cursor leaves no track.")
+    )
+
+
 def setting_controls():
     """The settings window's controls, showing the choices in effect."""
     found = cameras()
@@ -285,6 +304,7 @@ def setting_controls():
         picked = ids.index(current) if current in ids else 0
         controls.append(choice("camera", _("Camera"), options, picked))
     controls.append(slider("speed", _("Cursor speed"), MIN_SPEED, MAX_SPEED, speed()))
+    controls.append(switch("trail", _("Show where the cursor moves"), trail()))
     controls.append(
         switch(
             "always_show",
@@ -304,6 +324,8 @@ def change_setting(key, value):
         settings.set("speed", round(min(MAX_SPEED, max(MIN_SPEED, float(value))), 3))
     elif key == "always_show":
         settings.set("always_show", bool(value))
+    elif key == "trail":
+        set_trail(bool(value))
 
 
 def cancel_tracking():
@@ -647,6 +669,8 @@ def run_tracking():
         remember_camera(camera)
         logger.info("Tracking with camera %s (%s)", index, camera)
     tracking_started.set()
+    if trail():
+        dbus_call("ShowTrail")
 
     filter_yaw = OneEuroFilter(freq=30.0, min_cutoff=0.8, beta=0.005)
     filter_pitch = OneEuroFilter(freq=30.0, min_cutoff=0.8, beta=0.005)
@@ -865,6 +889,7 @@ def run_tracking():
         time.sleep(0.033)  # ~30fps
 
     cap.release()
+    dbus_call("HideTrail")
     tracking_active = False
     logger.info("Tracking stopped.")
 
@@ -1011,7 +1036,7 @@ def listen_for_tracking_commands(core):
         prompt=(
             "click double click right click freeze go nudge up down left "
             "right recalibrate faster slower next camera tracking settings "
-            "always show don't always show "
+            "always show don't always show show trail hide trail "
             "start tracking done stop tracking head tracking close cancel"
         ),
         timeout=10,
@@ -1059,6 +1084,11 @@ def listen_for_tracking_commands(core):
             core.speak(_("Stopped"))
             return
 
+        if {"trail", "trails"} & set(said.split()):
+            hidden = {"hide", "no", "off", "don't", "dont", "without"} & set(words)
+            core.speak(set_trail(not hidden))
+            dialog.update(setting_controls())
+            continue
         if "always show" in cmd_lower:
             negated = {"don't", "dont", "not", "never"} & set(words)
             core.speak(set_always_show(not negated))

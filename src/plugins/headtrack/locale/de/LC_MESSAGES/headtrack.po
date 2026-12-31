@@ -95,6 +95,9 @@ msgstr "Einstellungen geschlossen. Der Mauszeiger folgt deinem Kopf."
 msgid "Show this window before starting"
 msgstr "Dieses Fenster vor dem Start anzeigen"
 
+msgid "Show where the cursor moves"
+msgstr "Zeigen, wohin sich der Mauszeiger bewegt"
+
 msgid "Sorry, head tracking couldn't start."
 msgstr "Entschuldigung, die Kopfbewegungsverfolgung konnte nicht starten."
 
@@ -134,6 +137,12 @@ msgstr "Die Kamera sieht nur Dunkelheit."
 
 msgid "The camera stopped sending pictures."
 msgstr "Die Kamera liefert keine Bilder mehr."
+
+msgid "The cursor leaves a track."
+msgstr "Der Mauszeiger hinterlässt eine Spur."
+
+msgid "The cursor leaves no track."
+msgstr "Der Mauszeiger hinterlässt keine Spur."
 
 msgid "The settings window isn't open."
 msgstr "Das Einstellungsfenster ist nicht offen."
@@ -188,6 +197,9 @@ msgstr "recalibrate - Mitte neu setzen"
 
 msgid "right click - right click"
 msgstr "right click - Rechtsklick"
+
+msgid "show trail, hide trail - mark where the cursor moves"
+msgstr "show trail, hide trail - zeigen, wohin sich der Mauszeiger bewegt"
 
 msgid "start tracking, head tracking - begin head tracking"
 msgstr "start tracking, head tracking - Kopfbewegungsverfolgung starten"

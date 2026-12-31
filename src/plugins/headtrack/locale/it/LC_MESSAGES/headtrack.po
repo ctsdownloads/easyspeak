@@ -91,6 +91,9 @@ msgstr "Impostazioni chiuse. Il cursore segue la tua testa."
 msgid "Show this window before starting"
 msgstr "Mostra questa finestra prima di iniziare"
 
+msgid "Show where the cursor moves"
+msgstr "Mostra dove si muove il cursore"
+
 msgid "Sorry, head tracking couldn't start."
 msgstr "Mi dispiace, il tracciamento della testa non è partito."
 
@@ -130,6 +133,12 @@ msgstr "La fotocamera vede solo buio."
 
 msgid "The camera stopped sending pictures."
 msgstr "La fotocamera non invia più immagini."
+
+msgid "The cursor leaves a track."
+msgstr "Il cursore lascia una scia."
+
+msgid "The cursor leaves no track."
+msgstr "Il cursore non lascia scia."
 
 msgid "The settings window isn't open."
 msgstr "La finestra delle impostazioni non è aperta."
@@ -184,6 +193,9 @@ msgstr "recalibrate - ricalibra il centro"
 
 msgid "right click - right click"
 msgstr "right click - clic destro"
+
+msgid "show trail, hide trail - mark where the cursor moves"
+msgstr "show trail, hide trail - mostra dove si muove il cursore"
 
 msgid "start tracking, head tracking - begin head tracking"
 msgstr "start tracking, head tracking - avvia il tracciamento della testa"
