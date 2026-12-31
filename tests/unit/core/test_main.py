@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 from easyspeak.core import log
 from easyspeak.core.config import MISUNDERSTAND_GRACE
+from easyspeak.core.control import read_settings_pages
 from easyspeak.core.main import EasySpeak
 from easyspeak.core.tray import STATE_MUTED, TrayAction
 
@@ -360,6 +361,82 @@ class TestEasySpeakPlugins:
         commands = easy.get_all_commands()
 
         assert commands == ["cmd1", "cmd2", "cmd3", "cmd4"]
+
+
+class TestEasySpeakSettings:
+    """Offering the plugins' settings windows in the Settings and the tray menu."""
+
+    @staticmethod
+    def _plugin(name, **attributes):
+        plugin = Mock(spec=["NAME", "handle", *attributes])
+        plugin.NAME = name
+        for key, value in attributes.items():
+            setattr(plugin, key, value)
+        return plugin
+
+    def test_plugins_with_a_usable_window_are_offered(self):
+        """Not offered: plugins without a window, or whose window is no use here."""
+        easy = EasySpeak()
+        easy.plugins = [
+            self._plugin("plain"),
+            self._plugin("headtrack", SETTINGS="Head tracking settings"),
+            self._plugin(
+                "missing", SETTINGS="Missing", settings_available=lambda: False
+            ),
+            self._plugin(
+                "ready", SETTINGS="Ready settings", settings_available=lambda: True
+            ),
+        ]
+
+        easy.publish_settings()
+
+        assert read_settings_pages() == [
+            {"label": "Head tracking settings", "command": "settings headtrack"},
+            {"label": "Ready settings", "command": "settings ready"},
+        ]
+
+    def test_a_plugin_failing_its_check_is_left_out(self, readlog):
+        easy = EasySpeak()
+        easy.plugins = [
+            self._plugin(
+                "broken",
+                SETTINGS="Broken",
+                settings_available=Mock(side_effect=RuntimeError),
+            ),
+        ]
+
+        easy.publish_settings()
+
+        assert read_settings_pages() == []
+        assert "Plugin error (broken)" in readlog().out
+
+    def test_settings_that_cant_be_written_are_logged(self, readlog, monkeypatch):
+        monkeypatch.setattr(
+            "easyspeak.core.main.write_settings_pages", Mock(side_effect=OSError)
+        )
+
+        EasySpeak().publish_settings()
+
+        assert "Couldn't offer the settings windows." in readlog().out
+
+    def test_the_named_plugin_opens_its_window(self, readlog):
+        opened = Mock()
+        failing = Mock(side_effect=RuntimeError)
+        easy = EasySpeak()
+        easy.plugins = [
+            self._plugin("plain"),
+            self._plugin("headtrack", open_settings=opened),
+            self._plugin("broken", open_settings=failing),
+        ]
+
+        easy.open_settings("headtrack")
+        easy.open_settings("broken")
+        easy.open_settings("plain")
+
+        opened.assert_called_once_with()
+        log = readlog().out
+        assert "Plugin error (broken)" in log
+        assert "There are no settings for plain." in log
 
 
 class TestEasySpeakRouteCommand:

@@ -24,6 +24,7 @@ from collections import deque
 from pathlib import Path
 
 from easyspeak.core import autostart, log
+from easyspeak.core.control import SETTINGS_PAGES, read_settings_pages
 from jeepney import (
     DBusAddress,
     HeaderFields,
@@ -63,6 +64,8 @@ MENU_HELP = 3
 MENU_ABOUT = 4
 MENU_QUIT = 6
 MENU_AUTOSTART = 7
+# The plugins' settings windows get the ids from here on, in the order listed.
+MENU_SETTINGS = 100
 
 
 def is_muted(state):
@@ -90,10 +93,11 @@ def toggle_command(state):
     return "unmute" if is_muted(state) else "mute"
 
 
-def menu_items(state, starts_at_login=False):
+def menu_items(state, starts_at_login=False, pages=()):
     """Return the menu entries as `(id, properties)` pairs, in display order.
 
-    "Start at Login" is a checkmark entry, ticked when `starts_at_login`.
+    "Start at Login" is a checkmark entry, ticked when `starts_at_login`. Each of
+    the plugins' settings `pages` gets an entry that opens its window.
     """
     toggle = "Reactivate EasySpeak" if is_muted(state) else "Deactivate EasySpeak"
     return [
@@ -107,6 +111,10 @@ def menu_items(state, starts_at_login=False):
                 "toggle-state": int(starts_at_login),
             },
         ),
+        *(
+            (MENU_SETTINGS + number, {"label": page["label"]})
+            for number, page in enumerate(pages)
+        ),
         (MENU_HELP, {"label": "Help"}),
         (MENU_ABOUT, {"label": "About EasySpeak"}),
         (5, {"type": "separator"}),
@@ -114,8 +122,10 @@ def menu_items(state, starts_at_login=False):
     ]
 
 
-def menu_command(item_id, state):
+def menu_command(item_id, state, pages=()):
     """Return the command a click on a menu entry sends, or None."""
+    if 0 <= item_id - MENU_SETTINGS < len(pages):
+        return pages[item_id - MENU_SETTINGS]["command"]
     return {
         MENU_TOGGLE: toggle_command(state),
         MENU_HELP: "help",
@@ -318,8 +328,13 @@ class StatusNotifier:
             "Menu": ("o", MENU_PATH),
         }
 
+    def _settings_pages(self):
+        return read_settings_pages(
+            Path(self._control_file).with_name(SETTINGS_PAGES.name)
+        )
+
     def _menu_items(self):
-        return menu_items(self._state, autostart.is_enabled())
+        return menu_items(self._state, autostart.is_enabled(), self._settings_pages())
 
     def _variants(self, props):
         return {key: self._variant(value) for key, value in props.items()}
@@ -335,7 +350,7 @@ class StatusNotifier:
         if item_id == MENU_AUTOSTART:
             self._toggle_autostart()
             return
-        command = menu_command(item_id, self._state)
+        command = menu_command(item_id, self._state, self._settings_pages())
         if command:
             write_command(self._control_file, command)
 

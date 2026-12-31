@@ -52,6 +52,7 @@ from .config import (
     load_parakeet_model,
     load_whisper_model,
 )
+from .control import COMMAND_SETTINGS, write_settings_pages
 from .gnome_extension import ensure_extension
 from .hotkey import HotkeyListener
 from .i18n import _
@@ -141,7 +142,7 @@ class EasySpeak:
         # voice model is loaded only once.
         self.speech = SpeechPipeline()
         # Panel indicator: owns the icon and the asleep lifecycle.
-        self.tray = Tray(speak=self.speak)
+        self.tray = Tray(speak=self.speak, open_settings=self.open_settings)
         # Hold-to-dictate keyboard activation; the dictation plugin registers
         # the session to run while the combo is held (see register_push_to_talk).
         self.hotkey = HotkeyListener(HOTKEY_COMBO)
@@ -280,6 +281,42 @@ class EasySpeak:
                 continue
             self.plugins.append(module)
             logger.info("  ✓ Loaded: %s", module.NAME)
+
+    def publish_settings(self):
+        """Offer the plugins' settings windows in the Settings and the tray menu.
+
+        A plugin with a settings window names it in `SETTINGS` and opens it with
+        `open_settings()`. Its optional `settings_available()` says whether the
+        window is any use here; one that isn't, e.g. because the plugin's extra
+        libraries aren't installed, isn't offered.
+        """
+        pages = []
+        for plugin in self.plugins:
+            if not hasattr(plugin, "SETTINGS"):
+                continue
+            try:
+                if not getattr(plugin, "settings_available", lambda: True)():
+                    continue
+            except Exception:
+                logger.exception("Plugin error (%s)", plugin.NAME)
+                continue
+            command = f"{COMMAND_SETTINGS} {plugin.NAME}"
+            pages.append({"label": plugin.SETTINGS, "command": command})
+        try:
+            write_settings_pages(pages)
+        except OSError:
+            logger.warning("Couldn't offer the settings windows.", exc_info=True)
+
+    def open_settings(self, name):
+        """Open the settings window of the plugin called `name`."""
+        for plugin in self.plugins:
+            if name == plugin.NAME and hasattr(plugin, "open_settings"):
+                try:
+                    plugin.open_settings()
+                except Exception:
+                    logger.exception("Plugin error (%s)", plugin.NAME)
+                return
+        logger.warning("There are no settings for %s.", name)
 
     def get_all_commands(self):
         """Get all commands from all plugins for help text."""
@@ -922,6 +959,7 @@ class EasySpeak:
         if not self.plugins:
             logger.error("No plugins loaded. Exiting.")
             return
+        self.publish_settings()
 
         # Warm up the text-to-speech pipeline now so the piper model is loaded
         # during startup, not on the first spoken response.

@@ -120,6 +120,7 @@ def create_mock_plugin(name="TestPlugin", **kwargs) -> Mock:
     """
     plugin = Mock()
     plugin.NAME = name
+    del plugin.SETTINGS  # no settings window, unless one is given
 
     if "commands" in kwargs:
         plugin.COMMANDS = kwargs.pop("commands")

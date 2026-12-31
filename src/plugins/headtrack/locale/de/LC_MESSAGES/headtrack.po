@@ -21,6 +21,9 @@ msgstr "Verfolgung läuft bereits"
 msgid "Camera"
 msgstr "Kamera"
 
+msgid "Change this in the Settings anytime"
+msgstr "Du kannst das jederzeit in den Einstellungen ändern"
+
 msgid "Check that it's connected."
 msgstr "Prüfe, ob sie angeschlossen ist."
 
@@ -44,6 +47,9 @@ msgstr ""
 msgid "Head tracking isn't installed."
 msgstr "Die Kopfbewegungsverfolgung ist nicht installiert."
 
+msgid "Head tracking settings"
+msgstr "Einstellungen der Kopfsteuerung"
+
 msgid "Here are the settings."
 msgstr "Hier sind die Einstellungen."
 
@@ -54,6 +60,9 @@ msgstr ""
 
 msgid "I couldn't open the webcam."
 msgstr "Ich konnte die Webcam nicht öffnen."
+
+msgid "No camera found. Connect a camera."
+msgstr "Keine Kamera gefunden. Bitte eine Kamera anschließen."
 
 msgid "Not tracking"
 msgstr "Keine Verfolgung aktiv"
@@ -68,14 +77,19 @@ msgid "Recalibrating"
 msgstr "Neu kalibrieren"
 
 msgid ""
-"Say \"camera two\", \"next camera\", \"faster\" or \"slower\" to change "
-"these, and \"close\" to hide this window."
+"Say \"camera two\", \"next camera\", \"faster\", \"slower\", \"always "
+"show\" or \"don't always show\" to change these, and \"close\" to hide "
+"this window."
 msgstr ""
-"Sage „camera two“, „next camera“, „faster“ oder „slower“, um sie zu "
-"ändern, und „close“, um dieses Fenster auszublenden."
+"Sage „camera two“, „next camera“, „faster“, „slower“, „always show“ oder "
+"„don't always show“, um sie zu ändern, und „close“, um dieses Fenster "
+"auszublenden."
 
 msgid "Settings closed."
 msgstr "Einstellungen geschlossen."
+
+msgid "Show this window before starting"
+msgstr "Dieses Fenster vor dem Start anzeigen"
 
 msgid "Sorry, head tracking couldn't start."
 msgstr "Entschuldigung, die Kopfbewegungsverfolgung konnte nicht starten."
@@ -117,6 +131,12 @@ msgstr "Das Einstellungsfenster ist nicht offen."
 msgid "The settings window shows the camera and speed."
 msgstr "Das Einstellungsfenster zeigt Kamera und Geschwindigkeit."
 
+msgid "The window will open each time tracking starts."
+msgstr "Das Fenster öffnet sich bei jedem Start der Verfolgung."
+
+msgid "The window will open only when you ask for it."
+msgstr "Das Fenster öffnet sich nur, wenn du danach fragst."
+
 #, python-brace-format
 msgid "There's no camera {number}."
 msgstr "Es gibt keine Kamera {number}."
@@ -126,6 +146,11 @@ msgstr "Es gibt nur eine Kamera."
 
 msgid "Tracking"
 msgstr "Verfolgung läuft"
+
+msgid "always show, don't always show - open the settings window on every start"
+msgstr ""
+"always show, don't always show - Einstellungsfenster bei jedem Start "
+"öffnen"
 
 msgid "click - left click at cursor"
 msgstr "click - Linksklick am Zeiger"

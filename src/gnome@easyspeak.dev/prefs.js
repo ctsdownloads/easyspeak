@@ -2,7 +2,8 @@
 //
 // Backs the "Settings" button the GNOME Extensions app shows for any extension
 // that ships a prefs.js. It toggles whether EasySpeak starts at login, by
-// writing the per-user autostart entry, and opens an About dialog. The pure
+// writing the per-user autostart entry, opens the settings windows of the
+// plugins the daemon offers, and opens an About dialog. The pure
 // autostart text handling lives in extension-helpers.js so it can be unit-tested;
 // this file is the Gio/Adw glue, which only runs inside the prefs process.
 
@@ -16,7 +17,15 @@ import {
     setAutostartEnabledInText,
     autostartEnabledFromText,
     pickAutostartSource,
+    settingsPagesFromText,
 } from './extension-helpers.js';
+
+// Shared with the daemon (core.control) and the panel indicator: the daemon
+// lists the plugins' settings windows in one file and takes commands from the
+// other.
+const CACHE_DIR = GLib.build_filenamev([GLib.get_home_dir(), '.cache', 'easyspeak']);
+const SETTINGS_PAGES = GLib.build_filenamev([CACHE_DIR, 'settings-pages.json']);
+const CONTROL_FILE = GLib.build_filenamev([CACHE_DIR, 'control']);
 
 // ~/.config/autostart/easyspeak.desktop, matching core.desktop_integration.
 const AUTOSTART_SUBPATH = ['autostart', 'easyspeak.desktop'];
@@ -87,6 +96,15 @@ export default class EasySpeakPreferences extends ExtensionPreferences {
             Gio.SettingsBindFlags.DEFAULT);
         group.add(quickSettings);
 
+        const pages = settingsPagesFromText(
+            this._readText(Gio.File.new_for_path(SETTINGS_PAGES)) ?? '');
+        for (const { label, command } of pages) {
+            const row = new Adw.ActionRow({ title: label, activatable: true });
+            row.add_suffix(new Gtk.Image({ icon_name: 'go-next-symbolic' }));
+            row.connect('activated', () => this._sendCommand(command));
+            group.add(row);
+        }
+
         const aboutGroup = new Adw.PreferencesGroup();
         page.add(aboutGroup);
 
@@ -142,6 +160,16 @@ export default class EasySpeakPreferences extends ExtensionPreferences {
         const data = new TextEncoder().encode(text);
         file.replace_contents(
             data, null, false, Gio.FileCreateFlags.REPLACE_DESTINATION, null);
+    }
+
+    // The daemon picks the command up within a moment, if it's running.
+    _sendCommand(command) {
+        try {
+            GLib.mkdir_with_parents(CACHE_DIR, 0o755);
+            GLib.file_set_contents(CONTROL_FILE, command);
+        } catch (e) {
+            console.warn(`EasySpeak: failed to write control command: ${e.message}`);
+        }
     }
 
     _presentAbout(window) {

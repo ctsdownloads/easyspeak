@@ -1,6 +1,7 @@
 """Tests for the headtrack plugin module."""
 
 import importlib
+import shutil
 import time
 from unittest.mock import Mock, patch
 
@@ -46,6 +47,8 @@ def reset_headtrack_state():
     headtrack.tracking_active = False
     headtrack.frozen = False
     headtrack.stop_event.clear()
+    headtrack.preview_stop.clear()
+    headtrack.preview_thread = None
 
     yield
 
@@ -1304,21 +1307,42 @@ def test_tracking_switches_to_the_camera_the_user_picks(two_cameras, monkeypatch
     assert headtrack.known_cameras()[0] == BRIO
 
 
+def controls_while_tracking():
+    tracking, headtrack.tracking_active = headtrack.tracking_active, True
+    try:
+        return headtrack.setting_controls()
+    finally:
+        headtrack.tracking_active = tracking
+
+
 def test_the_settings_window_shows_what_is_in_effect(two_cameras):
     headtrack.switch_camera(2)
     headtrack.settings.set("speed", 1.5)
 
-    camera, speed = headtrack.setting_controls()
+    camera, speed, always = headtrack.setting_controls()
 
     assert camera["options"] == ["1. Integrated Camera", "2. Logitech BRIO"]
     assert camera["value"] == 1
     assert (speed["key"], speed["value"]) == ("speed", 1.5)
+    assert (always["key"], always["active"]) == ("always_show", True)
+
+
+def test_only_starting_tracking_tells_where_to_change_the_switch(monkeypatch):
+    """Opened from the Settings, the window doesn't send the user there."""
+    *_, always = headtrack.setting_controls()
+    assert always["note_off"] == ""
+
+    monkeypatch.setattr(headtrack, "tracking_active", True)
+    *_, always = headtrack.setting_controls()
+    assert always["note_off"] == "Change this in the Settings anytime"
 
 
 def test_the_settings_window_without_a_camera(tmp_path, monkeypatch):
     monkeypatch.setattr(headtrack, "VIDEO_DEVICES", tmp_path)
 
-    assert [control["key"] for control in headtrack.setting_controls()] == ["speed"]
+    keys = [control["key"] for control in headtrack.setting_controls()]
+
+    assert keys == ["speed", "always_show"]
 
 
 def test_changes_made_in_the_settings_window_are_kept(two_cameras):
@@ -1336,6 +1360,18 @@ def test_the_settings_window_cannot_go_past_the_limits():
     assert headtrack.speed() == headtrack.MAX_SPEED
 
 
+def test_always_showing_the_window_is_kept():
+    """The window opens on every start until the user turns that off."""
+    assert headtrack.always_show() is True
+
+    headtrack.change_setting("always_show", value=False)
+    assert headtrack.always_show() is False
+    assert headtrack.setting_controls()[-1]["active"] is False
+
+    headtrack.change_setting("always_show", value=True)
+    assert headtrack.always_show() is True
+
+
 def test_a_new_setup_is_one_without_a_known_camera(two_cameras):
     assert headtrack.new_setup() is True
     headtrack.remember_camera("usb-Other_Webcam-video-index0")
@@ -1350,7 +1386,10 @@ def test_a_new_setup_is_one_without_a_known_camera(two_cameras):
 def test_the_settings_window_opens_on_a_new_setup(
     mock_start, mock_listen, known, opened, two_cameras, window, mock_core
 ):
-    """Only where tracking can't tell which camera to use is the user asked."""
+    """With "always show" off, the window opens where tracking can't tell which
+    camera to use, and says so.
+    """
+    headtrack.settings.set("always_show", value=False)
     if known:
         headtrack.remember_camera("Integrated Camera")
 
@@ -1360,6 +1399,201 @@ def test_the_settings_window_opens_on_a_new_setup(
     replies = [call.args[0] for call in mock_core.speak.call_args_list]
     shown = "The settings window shows the camera and speed."
     assert (shown in replies) is opened
+
+
+@patch.object(headtrack, "listen_for_tracking_commands")
+@patch.object(headtrack, "start_tracking", return_value=(True, "Tracking"))
+def test_the_settings_window_opens_on_every_start(
+    mock_start, mock_listen, two_cameras, window, mock_core
+):
+    """With a known camera it opens without a word, as the user wants it to."""
+    headtrack.remember_camera("Integrated Camera")
+
+    headtrack.handle("start tracking", mock_core)
+
+    window.open.assert_called_once()
+    replies = [call.args[0] for call in mock_core.speak.call_args_list]
+    assert replies == ["Starting head tracking.", "Tracking"]
+
+
+@pytest.mark.parametrize(
+    ("command", "always"),
+    [
+        ("always show", True),
+        ("Always show.", True),
+        ("don't always show", False),
+        ("do not always show", False),
+        ("never always show", False),
+    ],
+)
+@patch.object(headtrack, "get_screen_size", return_value=(1920, 1080))
+def test_always_showing_the_window_is_set_by_voice(
+    mock_screen, command, always, window, mock_core_factory
+):
+    headtrack.settings.set("always_show", not always)
+    mock_core = mock_core_factory(transcribe_values=[command, "stop tracking"])
+    headtrack.tracking_active = True
+
+    headtrack.listen_for_tracking_commands(mock_core)
+
+    assert headtrack.always_show() is always
+    window.update.assert_called_once_with(controls_while_tracking())
+    reply = mock_core.speak.call_args_list[0].args[0]
+    assert "always show" not in reply.lower()
+
+
+def test_settings_are_offered_only_where_head_tracking_is_installed(monkeypatch):
+    installed = {"cv2", "sixdrepnet"}
+    monkeypatch.setattr(
+        headtrack.importlib.util, "find_spec", lambda name: name in installed or None
+    )
+    assert headtrack.settings_available() is True
+
+    installed.discard("sixdrepnet")
+    assert headtrack.settings_available() is False
+
+
+@pytest.mark.parametrize(
+    ("opened", "tracking", "previewed", "replies"),
+    [
+        (True, False, True, []),
+        (True, True, False, []),
+        (False, False, False, ["Sorry, the settings window couldn't open."]),
+    ],
+)
+def test_the_settings_window_opens_from_the_settings(
+    opened, tracking, previewed, replies, window, mock_core, monkeypatch
+):
+    """Before tracking, the window shows the camera itself; while tracking, tracking does."""
+    window.open.return_value = opened
+    run_preview = Mock()
+    monkeypatch.setattr(headtrack, "run_preview", run_preview)
+    headtrack.setup(mock_core)
+    headtrack.tracking_active = tracking
+
+    headtrack.open_settings()
+    if headtrack.preview_thread:
+        headtrack.preview_thread.join()
+
+    window.open.assert_called_once_with(headtrack.setting_controls())
+    assert [call.args[0] for call in mock_core.speak.call_args_list] == replies
+    assert run_preview.called is previewed
+
+
+def test_opening_the_settings_twice_shows_the_camera_once(window, mock_core):
+    headtrack.setup(mock_core)
+    headtrack.preview_thread = Mock(**{"is_alive.return_value": True})
+
+    headtrack.open_settings()
+
+    assert isinstance(headtrack.preview_thread, Mock)
+
+
+def show_camera(monkeypatch, window, frames, meanwhile=None, sleep=None):
+    """Run the camera picture shown before tracking; return the cameras opened.
+
+    The window stays open for `frames` pictures, None being one the camera
+    failed to send. `meanwhile` runs once, after the first picture, and `sleep`
+    stands in for waiting.
+    """
+    pictures = list(frames)
+    window.is_open.side_effect = lambda: bool(pictures)
+    opened = []
+    monkeypatch.setattr(headtrack, "CAMERA_LOOK_INTERVAL", 0)
+
+    def read():
+        if meanwhile and len(pictures) == len(frames) - 1:
+            meanwhile()
+        frame = pictures.pop(0)
+        return frame is not None, frame
+
+    cv2 = Mock()
+    cv2.VideoCapture.side_effect = lambda index: opened.append(index) or cap
+    cv2.flip.side_effect = lambda frame, _code: frame
+    cap = Mock(**{"read.side_effect": read})
+    monkeypatch.setattr(headtrack, "preview", lambda _cv2, frame: b"jpeg")
+    with (
+        patch.dict("sys.modules", {"cv2": cv2}),
+        patch("time.sleep", side_effect=sleep),
+    ):
+        headtrack.run_preview()
+    return opened
+
+
+def test_the_camera_shows_until_the_window_closes(monkeypatch, window, two_cameras):
+    show_camera(monkeypatch, window, ["frame"] * 5)
+
+    assert window.show_picture.call_count == 5
+
+
+def test_the_camera_picked_in_the_window_shows(monkeypatch, window, two_cameras):
+    def pick_the_webcam():
+        headtrack.switch_camera(2)
+
+    assert show_camera(monkeypatch, window, ["frame"] * 3, pick_the_webcam) == [0, 4]
+
+
+def test_a_camera_pulled_out_gives_way_to_another(monkeypatch, window, two_cameras):
+    def pull_out_the_laptop_camera():
+        shutil.rmtree(headtrack.VIDEO_DEVICES / "video0")
+
+    opened = show_camera(monkeypatch, window, ["frame"] * 3, pull_out_the_laptop_camera)
+
+    assert opened == [0, 4]
+    window.update.assert_called_once_with(headtrack.setting_controls())
+
+
+def test_the_camera_shown_before_tracking_reports_trouble(
+    monkeypatch, window, two_cameras
+):
+    monkeypatch.setattr(headtrack, "is_dark", lambda frame: True)
+    frames = ["frame"] * headtrack.TROUBLE_FRAMES + [None] * headtrack.TROUBLE_FRAMES
+
+    show_camera(monkeypatch, window, frames)
+
+    notices = [call.args[0] for call in window.show_notice.call_args_list]
+    assert [notice.split(".")[0] for notice in notices] == [
+        "The camera only sees darkness",
+        "The camera stopped sending pictures",
+    ]
+    window.show_picture.assert_not_called()
+
+
+def test_a_camera_plugged_in_shows_at_once(monkeypatch, window, tmp_path):
+    """Without a camera the window says so, and shows one as soon as it's there."""
+    sysfs = tmp_path / "sys"
+    sysfs.mkdir()
+    monkeypatch.setattr(headtrack, "VIDEO_DEVICES", sysfs)
+
+    def plug_in(_seconds):
+        write_video_devices(sysfs, {"video0": (0, "Webcam")})
+
+    show_camera(monkeypatch, window, ["frame"] * 3, sleep=plug_in)
+
+    window.show_notice.assert_called_once_with("No camera found. Connect a camera.")
+    window.update.assert_called_once_with(headtrack.setting_controls())
+    assert window.show_picture.call_count == 3
+
+
+def test_the_camera_shown_where_head_tracking_isnt_installed(window, readlog):
+    with patch.dict("sys.modules", {"cv2": None}):
+        headtrack.run_preview()
+
+    assert "no camera picture" in readlog().out
+    window.show_notice.assert_not_called()
+
+
+def test_starting_tracking_takes_over_the_camera(monkeypatch):
+    """The picture shown before tracking ends first, so the camera is free."""
+    headtrack.preview_thread = headtrack.threading.Thread(
+        target=headtrack.preview_stop.wait
+    )
+    headtrack.preview_thread.start()
+    monkeypatch.setattr(headtrack, "run_tracking", headtrack.tracking_started.set)
+
+    headtrack.start_tracking()
+
+    assert not headtrack.preview_thread.is_alive()
 
 
 def test_the_settings_window_keeps_room_for_the_camera():
@@ -1422,7 +1656,7 @@ def test_the_settings_window_follows_the_voice(
 
     headtrack.listen_for_tracking_commands(mock_core)
 
-    window.update.assert_called_once_with(headtrack.setting_controls())
+    window.update.assert_called_once_with(controls_while_tracking())
 
 
 def test_stopping_tracking_closes_the_settings_window(window):

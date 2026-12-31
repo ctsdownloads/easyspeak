@@ -312,6 +312,21 @@ class TestMenuActions:
         assert mock_popen.call_args.args[0] == ["xdg-open", DOCS_URL]
         assert mock_popen.call_args.kwargs["start_new_session"] is True
 
+    def test_settings_command_opens_that_plugins_window(self):
+        """The Settings and the tray menu name the plugin whose window to open."""
+        open_settings = Mock()
+        tray = Tray(speak=Mock(), open_settings=open_settings)
+        tray.take_command = Mock(return_value="settings headtrack")
+        tray.set_state = Mock()
+
+        assert tray.poll(Mock(), Mock()) is TrayAction.CONTINUE
+        open_settings.assert_called_once_with("headtrack")
+
+    def test_settings_command_without_a_handler_is_harmless(self):
+        tray = self._tray(["settings headtrack"])
+
+        assert tray.poll(Mock(), Mock()) is TrayAction.CONTINUE
+
     @patch.dict("easyspeak.core.tray.os.environ", {}, clear=True)
     @patch("easyspeak.core.tray.on_gnome", return_value=True)
     @patch("easyspeak.core.tray.subprocess.Popen")

@@ -52,6 +52,7 @@ from .control import (
     COMMAND_PRESENT,
     COMMAND_PRESENT_VERBOSE,
     COMMAND_QUIT,
+    COMMAND_SETTINGS,
     COMMAND_UNMUTE,
     CONTROL_FILE,
 )
@@ -232,8 +233,11 @@ class Tray:
     the mouse-grid plugin tolerates a missing extension.
     """
 
-    def __init__(self, control_file=CONTROL_FILE, speak=None):
+    def __init__(self, control_file=CONTROL_FILE, speak=None, open_settings=None):
         """Set up the controller, optionally with a spoken-feedback callback.
+
+        `open_settings(name)` opens the settings window of the plugin called
+        `name`, when the Settings or the tray menu ask for it.
 
         `speak` (core.speak) voices the asleep/awake lifecycle: the deactivation
         confirmation for a button mute, the reactivation and startup greetings,
@@ -248,6 +252,7 @@ class Tray:
         self._about = None
         self._sleep_requested = False
         self._speak = speak or (lambda _text: None)
+        self._open_settings = open_settings or (lambda _name: None)
         self._verbose = log.verbose()
         self._notified = {}  # message -> id of the notification showing it
         self._reported = set()  # warnings and errors already spoken of
@@ -398,7 +403,7 @@ class Tray:
     # --- internals ---
 
     def _run_menu_action(self, command):
-        """Handle a fire-and-forget menu command (Help/About).
+        """Handle a fire-and-forget menu command (Help/About/a settings window).
 
         Returns True if it was one of those side-effect actions so callers can carry on
         without touching the sleep/quit lifecycle. The indicator menu is only shown
@@ -413,6 +418,9 @@ class Tray:
             return True
         if command == COMMAND_ABOUT:
             self.open_about()
+            return True
+        if command and command.startswith(f"{COMMAND_SETTINGS} "):
+            self._open_settings(command.removeprefix(f"{COMMAND_SETTINGS} "))
             return True
         return False
 

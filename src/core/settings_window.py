@@ -4,10 +4,11 @@
 writes it one JSON message per line: the window's title, a description and the
 controls as they are now; or `{"picture": ...}`, a base64 JPEG image to show
 above the controls; or `{"notice": ...}`, a text to show in the picture's
-place. Started with `--picture`, it keeps room for the picture from the start.
-Once showing, the window writes back `{"ready": true}`, then a line
-`{"key": ..., "value": ...}` for each change the user makes, a choice's value
-being the position of the option picked. It quits when told to, when closed, or
+place; or `{"present": true}`, to come to the front. Started with `--picture`,
+it keeps room for the picture from the start. Once showing, the window writes
+back `{"ready": true}`, then a line `{"key": ..., "value": ...}` for each
+change the user makes, a choice's value being the position of the option
+picked, and a switch's true or false. It quits when told to, when closed, or
 when EasySpeak is gone.
 
 Everything GUI is imported inside [`main`][core.settings_window.main], so the
@@ -98,6 +99,8 @@ def main():  # pragma: no cover - needs libadwaita and a display; run live
                 "notify::selected", lambda r, _p: report(key, r.get_selected())
             )
             return combo
+        if "active" in control:
+            return switch_row(control)
         low, high = control["min"], control["max"]
         action = Adw.ActionRow.new()
         action.set_title(control["label"])
@@ -112,6 +115,24 @@ def main():  # pragma: no cover - needs libadwaita and a display; run live
         action.add_suffix(scale)
         return action
 
+    def switch_row(control):
+        key, note_off = control["key"], control.get("note_off", "")
+        action = Adw.ActionRow.new()
+        action.set_title(control["label"])
+        toggle = Gtk.Switch.new()
+        toggle.set_valign(Gtk.Align.CENTER)
+        toggle.set_active(control["active"])
+        action.set_subtitle("" if control["active"] else note_off)
+
+        def toggled(button, _param):
+            action.set_subtitle("" if button.get_active() else note_off)
+            report(key, button.get_active())
+
+        toggle.connect("notify::active", toggled)
+        action.add_suffix(toggle)
+        action.set_activatable_widget(toggle)
+        return action
+
     def read(channel, condition):
         line = channel.readline() if condition & GLib.IOCondition.IN else ""
         if not line:
@@ -119,7 +140,9 @@ def main():  # pragma: no cover - needs libadwaita and a display; run live
             return False
         with contextlib.suppress(ValueError, KeyError, TypeError, GLib.Error):
             message = json.loads(line)
-            if "picture" in message:
+            if "present" in message:
+                state["window"].present()
+            elif "picture" in message:
                 show(message["picture"])
             elif "notice" in message:
                 notify(message["notice"])

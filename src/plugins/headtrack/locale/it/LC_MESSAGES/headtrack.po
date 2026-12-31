@@ -21,6 +21,9 @@ msgstr "Tracciamento già attivo"
 msgid "Camera"
 msgstr "Fotocamera"
 
+msgid "Change this in the Settings anytime"
+msgstr "Puoi cambiarlo nelle Impostazioni in qualsiasi momento"
+
 msgid "Check that it's connected."
 msgstr "Controlla che sia collegata."
 
@@ -42,6 +45,9 @@ msgstr "Il tracciamento della testa è ancora occupato. Riprova tra un momento."
 msgid "Head tracking isn't installed."
 msgstr "Il tracciamento della testa non è installato."
 
+msgid "Head tracking settings"
+msgstr "Impostazioni del tracciamento della testa"
+
 msgid "Here are the settings."
 msgstr "Ecco le impostazioni."
 
@@ -50,6 +56,9 @@ msgstr "Non trovo nessuna fotocamera. Collegane una, poi riavvia il tracciamento
 
 msgid "I couldn't open the webcam."
 msgstr "Non sono riuscito ad aprire la webcam."
+
+msgid "No camera found. Connect a camera."
+msgstr "Nessuna fotocamera trovata. Collega una fotocamera."
 
 msgid "Not tracking"
 msgstr "Tracciamento non attivo"
@@ -64,14 +73,19 @@ msgid "Recalibrating"
 msgstr "Ricalibro"
 
 msgid ""
-"Say \"camera two\", \"next camera\", \"faster\" or \"slower\" to change "
-"these, and \"close\" to hide this window."
+"Say \"camera two\", \"next camera\", \"faster\", \"slower\", \"always "
+"show\" or \"don't always show\" to change these, and \"close\" to hide "
+"this window."
 msgstr ""
-"Di' «camera two», «next camera», «faster» o «slower» per cambiarle, e "
-"«close» per nascondere questa finestra."
+"Di' «camera two», «next camera», «faster», «slower», «always show» o "
+"«don't always show» per cambiarle, e «close» per nascondere questa "
+"finestra."
 
 msgid "Settings closed."
 msgstr "Impostazioni chiuse."
+
+msgid "Show this window before starting"
+msgstr "Mostra questa finestra prima di iniziare"
 
 msgid "Sorry, head tracking couldn't start."
 msgstr "Mi dispiace, il tracciamento della testa non è partito."
@@ -113,6 +127,12 @@ msgstr "La finestra delle impostazioni non è aperta."
 msgid "The settings window shows the camera and speed."
 msgstr "La finestra delle impostazioni mostra la fotocamera e la velocità."
 
+msgid "The window will open each time tracking starts."
+msgstr "La finestra si aprirà a ogni avvio del tracciamento."
+
+msgid "The window will open only when you ask for it."
+msgstr "La finestra si aprirà solo quando la chiedi."
+
 #, python-brace-format
 msgid "There's no camera {number}."
 msgstr "Non c'è la fotocamera {number}."
@@ -122,6 +142,11 @@ msgstr "C'è una sola fotocamera."
 
 msgid "Tracking"
 msgstr "Tracciamento attivo"
+
+msgid "always show, don't always show - open the settings window on every start"
+msgstr ""
+"always show, don't always show - aprire la finestra delle impostazioni a "
+"ogni avvio"
 
 msgid "click - left click at cursor"
 msgstr "click - clic sinistro sul cursore"
