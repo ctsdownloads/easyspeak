@@ -465,6 +465,18 @@ class TestEasySpeakRouteCommand:
         easy.route_command("jarvis test command")
         mock_plugin.handle.assert_called_with("test command", easy)
 
+    def test_route_command_skips_the_plugin_passing_a_command_on(self):
+        """A plugin's mode hands on what it doesn't know, without getting it back."""
+        tracking = Mock(NAME="headtrack", **{"handle.return_value": True})
+        system = Mock(NAME="system", **{"handle.return_value": True})
+        easy = EasySpeak()
+        easy.plugins = [tracking, system]
+
+        easy.route_command("bigger cursor", skip="headtrack")
+
+        tracking.handle.assert_not_called()
+        system.handle.assert_called_once_with("bigger cursor", easy)
+
     def test_route_command_lowercases_what_whisper_capitalized(self, mock_plugin):
         """Plugins match lowercase words; only dictation wants the case kept."""
         easy = EasySpeak()

@@ -137,6 +137,8 @@ def mock_core_factory():
         # Session flags a plugin's setup() would set; see mock_core.
         core.browser_page_js_stale = False
         core.in_browser_mode = False
+        core.exit_requested = False
+        core.route_command = Mock(return_value=True)
 
         if wait_for_speech_values is not None:
             core.wait_for_speech = Mock(side_effect=wait_for_speech_values)
