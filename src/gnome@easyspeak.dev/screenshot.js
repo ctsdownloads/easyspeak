@@ -49,8 +49,7 @@ export class ScreenshotManager {
             const file = Gio.File.new_for_path(this._path);
             const stream = file.replace(null, false, Gio.FileCreateFlags.NONE, null);
 
-            // GNOME 48: screenshot_area(x, y, width, height, stream, flash)
-            await screenshot.screenshot_area(x, y, width, height, stream, false);
+            await screenshot.screenshot_area(x, y, width, height, stream);
 
             stream.close(null);
             log('EasySpeak: screenshot saved to ' + this._path);
