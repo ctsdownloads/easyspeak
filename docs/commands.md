@@ -59,8 +59,8 @@ Requires a webcam and additional dependencies — see [Installation](installatio
 
 | Command | Action |
 |---------|--------|
-| start tracking | Begin head tracking |
-| stop tracking | End tracking |
+| start tracking, head tracking | Begin head tracking |
+| stop tracking, stop head tracking | End tracking |
 | freeze | Lock cursor position |
 | go | Resume tracking |
 | recalibrate | Reset center position |

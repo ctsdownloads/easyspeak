@@ -308,6 +308,9 @@ def test_recalibrate_when_not_tracking():
         ["start tracking"],
         ["begin tracking"],
         ["enable tracking"],
+        ["head tracking"],
+        ["Head tracking."],
+        ["start head tracking"],
     ],
 )
 @patch.object(headtrack, "listen_for_tracking_commands")
@@ -332,6 +335,7 @@ def test_handle_start_tracking_commands(mock_start, mock_listen, command, mock_c
         ["disable tracking"],
         ["tracking off"],
         ["stop track"],
+        ["stop head tracking"],
     ],
 )
 @patch.object(headtrack, "stop_tracking", return_value=(True, "Stopped"))
@@ -359,6 +363,10 @@ def test_handle_recalibrate_commands(mock_recalibrate, command, mock_core):
     assert result is True
     assert mock_recalibrate.called
     assert mock_core.speak.call_args.args[0] == "Recalibrating"
+
+
+def test_head_tracking_settings_dont_start_tracking(mock_core):
+    assert headtrack.handle("head tracking settings", mock_core) is None
 
 
 def test_handle_unrecognized_command(mock_core):
@@ -1683,6 +1691,7 @@ CLOSED = "Settings closed. The cursor follows your head."
         ("hide tracking settings", True, CLOSED),
         ("Done.", True, CLOSED),
         ("start tracking", True, CLOSED),
+        ("start head tracking", True, CLOSED),
         ("close settings", False, "The settings window isn't open."),
         ("close", False, None),
         ("start tracking", False, None),

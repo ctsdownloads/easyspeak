@@ -182,11 +182,11 @@ msgstr "recalibrate - recalibrer le centre"
 msgid "right click - right click"
 msgstr "right click - clic droit"
 
-msgid "start tracking - begin head tracking"
-msgstr "start tracking - démarrer le suivi de la tête"
+msgid "start tracking, head tracking - begin head tracking"
+msgstr "start tracking, head tracking - démarrer le suivi de la tête"
 
-msgid "stop tracking - end tracking"
-msgstr "stop tracking - arrêter le suivi"
+msgid "stop tracking, stop head tracking - end tracking"
+msgstr "stop tracking, stop head tracking - arrêter le suivi"
 
 msgid "tracking settings, close, done - show or close the settings window"
 msgstr ""
