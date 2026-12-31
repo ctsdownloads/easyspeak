@@ -67,7 +67,7 @@ Requires a webcam and additional dependencies — see [Installation](installatio
 | faster / slower | Change cursor speed; "much faster" / "much slower" for bigger steps |
 | next camera, camera two | Switch to another camera |
 | tracking settings | Show the settings window |
-| close | Hide the settings window |
+| close, done, start tracking | Close the settings window, so the cursor follows |
 | nudge up/down/left/right | Fine tune when frozen |
 | click | Left click |
 | double click | Double click |
