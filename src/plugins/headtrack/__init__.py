@@ -30,8 +30,8 @@ SETTINGS = _("Head tracking settings")
 PRIORITY = 0
 
 COMMANDS = [
-    _("start tracking - begin head tracking"),
-    _("stop tracking - end tracking"),
+    _("start tracking, head tracking - begin head tracking"),
+    _("stop tracking, stop head tracking - end tracking"),
     _("freeze - lock cursor position"),
     _("go - resume tracking"),
     _("nudge up/down/left/right - fine tune position"),
@@ -922,13 +922,21 @@ def recalibrate():
     return False, _("Not tracking")
 
 
+def spoken_command(text):
+    """`text` in lower case, with "head tracking" said as "tracking"."""
+    return text.lower().replace("head tracking", "tracking")
+
+
 def handle(cmd, core):
-    """Start/stop tracking or run a tracking command; None if not head-tracking."""
+    """Start/stop tracking or run a tracking command; None if not head-tracking.
+
+    Saying just "head tracking" starts it too.
+    """
     global cursor_x, cursor_y
-    cmd_lower = cmd.lower()
+    cmd_lower = spoken_command(cmd)
 
     # Start tracking
-    if any(
+    if cmd_lower.strip(" .!?") == "tracking" or any(
         w in cmd_lower for w in ["start tracking", "begin tracking", "enable tracking"]
     ):
         if not tracking_active:
@@ -992,12 +1000,12 @@ def listen_for_tracking_commands(core):
             "click double click right click freeze go nudge up down left "
             "right recalibrate faster slower next camera tracking settings "
             "always show don't always show "
-            "start tracking done stop tracking close cancel"
+            "start tracking done stop tracking head tracking close cancel"
         ),
         timeout=10,
         idle_timeout=30,
     ):
-        cmd_lower = spoken.lower()
+        cmd_lower = spoken_command(spoken)
         if not tracking_active:
             logger.info("Tracking stopped; leaving tracking mode")
             return
