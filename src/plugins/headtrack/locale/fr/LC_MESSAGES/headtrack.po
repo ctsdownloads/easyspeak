@@ -21,6 +21,9 @@ msgstr "Suivi déjà actif"
 msgid "Camera"
 msgstr "Caméra"
 
+msgid "Cancel"
+msgstr "Annuler"
+
 msgid "Change this in the Settings anytime"
 msgstr "Vous pouvez changer cela à tout moment dans les Paramètres"
 
@@ -57,6 +60,13 @@ msgstr "Je ne trouve aucune caméra. Branchez-en une, puis relancez le suivi."
 msgid "I couldn't open the webcam."
 msgstr "Je n'ai pas pu ouvrir la webcam."
 
+msgid ""
+"Look at the middle of the screen and say \"start tracking\" or "
+"\"cancel\". To adjust, say \"next camera\", \"faster\" or \"slower\"."
+msgstr ""
+"Regardez le centre de l'écran et dites « start tracking » ou « cancel ». "
+"Pour ajuster, dites « next camera », « faster » ou « slower »."
+
 msgid "No camera found. Connect a camera."
 msgstr "Aucune caméra trouvée. Branchez une caméra."
 
@@ -72,17 +82,11 @@ msgstr "Ou choisissez une autre caméra ci-dessous."
 msgid "Recalibrating"
 msgstr "Je recalibre"
 
-msgid ""
-"Say \"camera two\", \"next camera\", \"faster\", \"slower\", \"always "
-"show\" or \"don't always show\" to change these, and \"close\" to hide "
-"this window."
-msgstr ""
-"Dites « camera two », « next camera », « faster », « slower », « always "
-"show » ou « don't always show » pour les modifier, et « close » pour "
-"masquer cette fenêtre."
+msgid "Say \"start tracking\" to begin."
+msgstr "Dites « start tracking » pour commencer."
 
-msgid "Settings closed."
-msgstr "Réglages fermés."
+msgid "Settings closed. The cursor follows your head."
+msgstr "Réglages fermés. Le curseur suit votre tête."
 
 msgid "Show this window before starting"
 msgstr "Afficher cette fenêtre avant de commencer"
@@ -98,6 +102,9 @@ msgstr "Vitesse augmentée."
 
 msgid "Speed reduced."
 msgstr "Vitesse réduite."
+
+msgid "Start tracking"
+msgstr "Démarrer le suivi"
 
 msgid "Starting head tracking."
 msgstr "Je démarre le suivi de la tête."
@@ -181,5 +188,7 @@ msgstr "start tracking - démarrer le suivi de la tête"
 msgid "stop tracking - end tracking"
 msgstr "stop tracking - arrêter le suivi"
 
-msgid "tracking settings, close - show or hide the settings window"
-msgstr "tracking settings, close - afficher ou masquer la fenêtre des réglages"
+msgid "tracking settings, close, done - show or close the settings window"
+msgstr ""
+"tracking settings, close, done - afficher ou fermer la fenêtre des "
+"réglages"

@@ -41,7 +41,7 @@ COMMANDS = [
     _("recalibrate - reset center position"),
     _("faster / slower, much faster / much slower - cursor speed"),
     _("next camera, camera two - switch the camera"),
-    _("tracking settings, close - show or hide the settings window"),
+    _("tracking settings, close, done - show or close the settings window"),
     _("always show, don't always show - open the settings window on every start"),
 ]
 
@@ -306,15 +306,33 @@ def change_setting(key, value):
         settings.set("always_show", bool(value))
 
 
+def cancel_tracking():
+    """Stop tracking, as the settings window's cancel button asks."""
+    if tracking_active:
+        stop_tracking()
+
+
 dialog = SettingsDialog(
-    _("Head tracking"),
-    change_setting,
-    _(
-        'Say "camera two", "next camera", "faster", "slower", "always show" or '
-        '"don\'t always show" to change these, and "close" to hide this window.'
-    ),
-    picture=True,
+    _("Head tracking"), change_setting, picture=True, on_cancel=cancel_tracking
 )
+
+HELP_WHILE_TRACKING = _(
+    'Look at the middle of the screen and say "start tracking" or "cancel". To '
+    'adjust, say "next camera", "faster" or "slower".'
+)
+HELP_BEFORE_TRACKING = _('Say "start tracking" to begin.')
+
+
+def show_settings():
+    """Open the settings window, or bring it up to date; False if it can't open."""
+    if tracking_active:
+        dialog.description = HELP_WHILE_TRACKING
+        dialog.button = _("Start tracking")
+        dialog.cancel = _("Cancel")
+    else:
+        dialog.description = HELP_BEFORE_TRACKING
+        dialog.button = dialog.cancel = ""
+    return dialog.open(setting_controls())
 
 
 def settings_available():
@@ -325,7 +343,7 @@ def settings_available():
 def open_settings():
     """Open the settings window, as asked from the Settings or the tray menu."""
     global preview_thread
-    if not dialog.open(setting_controls()):
+    if not show_settings():
         core.speak(_("Sorry, the settings window couldn't open."))
     elif not tracking_active and not (preview_thread and preview_thread.is_alive()):
         preview_stop.clear()
@@ -454,7 +472,7 @@ def report_trouble(problem, remedy):
     if len(cameras()) > 1:
         notice += " " + _("Or pick another camera below.")
     logger.warning("Head tracking: %s", notice)
-    if dialog.is_open() or dialog.open(setting_controls()):
+    if dialog.is_open() or show_settings():
         dialog.show_notice(notice)
 
 
@@ -919,9 +937,9 @@ def handle(cmd, core):
         success, msg = start_tracking()
         core.speak(msg)
         if success:
-            shown = (first_time_here or always_show()) and dialog.open(
-                setting_controls()
-            )
+            shown = (
+                first_time_here or always_show() or dialog.is_open()
+            ) and show_settings()
             if shown and first_time_here:
                 core.speak(_("The settings window shows the camera and speed."))
             listen_for_tracking_commands(core)
@@ -974,7 +992,7 @@ def listen_for_tracking_commands(core):
             "click double click right click freeze go nudge up down left "
             "right recalibrate faster slower next camera tracking settings "
             "always show don't always show "
-            "stop tracking close cancel"
+            "start tracking done stop tracking close cancel"
         ),
         timeout=10,
         idle_timeout=30,
@@ -985,6 +1003,21 @@ def listen_for_tracking_commands(core):
             return
 
         logger.debug("  ← %s", cmd_lower)
+
+        words = cmd_lower.split()
+        said = cmd_lower.strip(" .!?")
+        closing = (
+            said in ("close", "hide", "done")
+            or "start tracking" in said
+            or (words[:1] in (["close"], ["hide"]) and "settings" in words)
+        )
+        if closing and dialog.close():
+            core.speak(_("Settings closed. The cursor follows your head."))
+            continue
+        if closing and said != "done":
+            if "settings" in words:
+                core.speak(_("The settings window isn't open."))
+            continue
 
         # Exit commands
         if any(
@@ -1006,22 +1039,13 @@ def listen_for_tracking_commands(core):
             core.speak(_("Stopped"))
             return
 
-        words = cmd_lower.split()
-        if cmd_lower in ("close", "hide") or (
-            words[:1] in (["close"], ["hide"]) and "settings" in words
-        ):
-            if dialog.close():
-                core.speak(_("Settings closed."))
-            elif "settings" in words:
-                core.speak(_("The settings window isn't open."))
-            continue
         if "always show" in cmd_lower:
             negated = {"don't", "dont", "not", "never"} & set(words)
             core.speak(set_always_show(not negated))
             dialog.update(setting_controls())
             continue
         if "tracking settings" in cmd_lower:
-            if dialog.open(setting_controls()):
+            if show_settings():
                 core.speak(_("Here are the settings."))
             else:
                 core.speak(_("Sorry, the settings window couldn't open."))

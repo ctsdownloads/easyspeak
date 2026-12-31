@@ -276,3 +276,63 @@ def test_a_switch_carries_its_note_for_when_it_is_off():
         "active": False,
         "note_off": "Turn it on later",
     }
+
+
+def test_the_window_gets_the_button_that_closes_it(monkeypatch):
+    dialog = SettingsDialog("Head tracking", lambda *c: None)
+    sent = []
+    monkeypatch.setattr(dialog, "_send", sent.append)
+
+    dialog.update([])
+    dialog.button = "Start tracking"
+    dialog.update([])
+
+    assert [message["button"] for message in sent] == ["", "Start tracking"]
+
+
+def test_the_window_gets_the_cancel_button(monkeypatch):
+    dialog = SettingsDialog("Head tracking", lambda *c: None)
+    sent = []
+    monkeypatch.setattr(dialog, "_send", sent.append)
+    dialog.cancel = "Cancel"
+
+    dialog.update([])
+
+    assert sent[0]["cancel"] == "Cancel"
+
+
+CANCELLING = """
+import json, sys
+sys.stdin.readline()
+print(json.dumps({"ready": True}), flush=True)
+print(json.dumps({"cancelled": True}), flush=True)
+"""
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_the_cancel_button_reaches_the_plugin(fails, tmp_path, monkeypatch, readlog):
+    script = tmp_path / "window.py"
+    script.write_text(CANCELLING)
+    monkeypatch.setattr(settings_dialog, "WINDOW_HELPER", str(script))
+    monkeypatch.setenv("EASYSPEAK_ATSPI_PYTHON", sys.executable)
+    cancelled = Mock(side_effect=RuntimeError if fails else None)
+    dialog = SettingsDialog("Head tracking", lambda *c: None, on_cancel=cancelled)
+
+    dialog.open([])
+    deadline = time.monotonic() + 5
+    while dialog.is_open() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    time.sleep(0.1)
+
+    cancelled.assert_called_once_with()
+    assert ("Couldn't cancel" in readlog().out) is fails
+
+
+def test_a_cancel_nobody_listens_for(tmp_path, monkeypatch):
+    script = tmp_path / "window.py"
+    script.write_text(CANCELLING)
+    monkeypatch.setattr(settings_dialog, "WINDOW_HELPER", str(script))
+    monkeypatch.setenv("EASYSPEAK_ATSPI_PYTHON", sys.executable)
+    dialog = SettingsDialog("Head tracking", lambda *c: None)
+
+    assert dialog.open([]) is True

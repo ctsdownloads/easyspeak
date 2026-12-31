@@ -67,15 +67,24 @@ class SettingsDialog:
     """A settings window titled `title`; `on_change(key, value)` hears its changes.
 
     `description` is shown above the controls, e.g. to name the voice commands.
+    `button` and `cancel`, if set, label buttons in the title bar that close the
+    window, in place of the usual close button; `on_cancel()` hears that the
+    cancel button closed it. Changing these shows with the next `open` or
+    `update`.
     With `picture`, the window keeps room above them for `show_picture`, so the
     controls stay in view when the first picture comes.
     """
 
-    def __init__(self, title, on_change, description="", *, picture=False):
+    def __init__(
+        self, title, on_change, description="", *, picture=False, on_cancel=None
+    ):
         """Prepare the window, which opens only when asked to."""
         self.title = title
         self.on_change = on_change
+        self.on_cancel = on_cancel
         self.description = description
+        self.button = ""
+        self.cancel = ""
         self.picture = picture
         self._window = None
         self._writing = threading.Lock()
@@ -137,6 +146,8 @@ class SettingsDialog:
                 "title": self.title,
                 "description": self.description,
                 "controls": controls,
+                "button": self.button,
+                "cancel": self.cancel,
             }
         )
 
@@ -172,6 +183,15 @@ class SettingsDialog:
         self._window = None
         return True
 
+    def _cancelled(self):
+        """Tell the plugin that the cancel button closed the window."""
+        if self.on_cancel is None:
+            return
+        try:
+            self.on_cancel()
+        except Exception:
+            logger.exception("Couldn't cancel from the settings window")
+
     def _listen(self, window, shown):
         """Pass each change the user makes in `window` on, until it closes.
 
@@ -182,6 +202,9 @@ class SettingsDialog:
                 change = json.loads(line)
                 if change == {"ready": True}:
                     shown.set()
+                    continue
+                if change == {"cancelled": True}:
+                    self._cancelled()
                     continue
                 key, value = change["key"], change["value"]
             except (ValueError, KeyError, TypeError):

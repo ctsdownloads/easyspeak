@@ -175,10 +175,12 @@ tracking can't tell which camera to use, on saying "tracking settings", and
 from the head tracking entry in the extension's Settings on GNOME, or in the
 tray menu elsewhere. That entry is there only if head tracking is installed.
 The window shows what the camera sees, the part tracking looks at. While it's
-open, the cursor stays put; once it closes, tracking takes the way you look at
-the screen then as straight ahead. If the camera only sees darkness, e.g.
-behind a closed cover or laptop lid, or stops sending pictures, the window comes
-up to say so and what to do. Infrared cameras, such as those for face login,
+open, the cursor stays put; once it closes, by its "Start tracking" button or
+saying "done", tracking takes the way you look at the screen then as straight
+ahead. Its "Cancel" button, or saying "cancel" or "stop tracking", ends
+tracking instead. If the camera only sees darkness,
+e.g. behind a closed cover or laptop lid, or stops sending pictures, the window
+comes up to say so and what to do. Infrared cameras, such as those for face login,
 aren't offered, as they can't follow a head; `EASYSPEAK_CAMERA` can still pick
 one.
 

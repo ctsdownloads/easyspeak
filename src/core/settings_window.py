@@ -1,15 +1,17 @@
 """Standalone libadwaita window showing a plugin's settings.
 
 [`core.settings_dialog`][core.settings_dialog] starts it in its own process and
-writes it one JSON message per line: the window's title, a description and the
-controls as they are now; or `{"picture": ...}`, a base64 JPEG image to show
-above the controls; or `{"notice": ...}`, a text to show in the picture's
-place; or `{"present": true}`, to come to the front. Started with `--picture`,
-it keeps room for the picture from the start. Once showing, the window writes
-back `{"ready": true}`, then a line `{"key": ..., "value": ...}` for each
-change the user makes, a choice's value being the position of the option
-picked, and a switch's true or false. It quits when told to, when closed, or
-when EasySpeak is gone.
+writes it one JSON message per line: the window's title, a description, the
+controls as they are now and, optionally, the labels of a `button` and a
+`cancel` button, which both close the window in place of the usual close
+button; or `{"picture": ...}`, a base64 JPEG image to show above the controls;
+or `{"notice": ...}`, a text to show in the picture's place; or `{"present":
+true}`, to come to the front. Started with `--picture`, it keeps room for the
+picture from the start. Once showing, the window writes back `{"ready": true}`,
+then a line `{"key": ..., "value": ...}` for each change the user makes, a
+choice's value being the position of the option picked, and a switch's true or
+false, and `{"cancelled": true}` if the cancel button closed it. It quits when
+told to, when closed, or when EasySpeak is gone.
 
 Everything GUI is imported inside [`main`][core.settings_window.main], so the
 module stays importable without PyGObject or a display. Like the About dialog it
@@ -67,6 +69,13 @@ def main():  # pragma: no cover - needs libadwaita and a display; run live
     def build(message):
         window = state["window"]
         window.set_title(message.get("title", ""))
+        button = message.get("button", "")
+        state["button"].set_label(button)
+        state["button"].set_visible(bool(button))
+        cancel = message.get("cancel", "")
+        state["cancel"].set_label(cancel)
+        state["cancel"].set_visible(bool(cancel))
+        state["header"].set_show_end_title_buttons(not (button or cancel))
         group = Adw.PreferencesGroup.new()
         group.set_description(message.get("description", ""))
         for control in message.get("controls", []):
@@ -154,7 +163,22 @@ def main():  # pragma: no cover - needs libadwaita and a display; run live
         window = Adw.ApplicationWindow.new(app)
         window.set_default_size(480, -1)
         box = Gtk.Box.new(Gtk.Orientation.VERTICAL, 0)
-        box.append(Adw.HeaderBar.new())
+        header = Adw.HeaderBar.new()
+        button = Gtk.Button.new()
+        button.add_css_class("suggested-action")
+        button.set_visible(False)
+        button.connect("clicked", lambda _b: app.quit())
+        header.pack_end(button)
+        cancel = Gtk.Button.new()
+        cancel.set_visible(False)
+
+        def cancelled(_button):
+            send({"cancelled": True})
+            app.quit()
+
+        cancel.connect("clicked", cancelled)
+        header.pack_start(cancel)
+        box.append(header)
         picture = Gtk.Image.new()
         picture.set_pixel_size(PICTURE_SIZE)
         picture.set_size_request(PICTURE_SIZE, PICTURE_SIZE)
@@ -188,6 +212,9 @@ def main():  # pragma: no cover - needs libadwaita and a display; run live
             window=window,
             box=box,
             page=page,
+            header=header,
+            button=button,
+            cancel=cancel,
             picture=picture,
             notice=notice,
             notice_text=notice_text,

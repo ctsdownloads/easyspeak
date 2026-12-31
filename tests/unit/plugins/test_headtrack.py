@@ -27,7 +27,7 @@ def window(monkeypatch):
     window = Mock(
         **{
             "open.return_value": True,
-            "close.return_value": True,
+            "close.return_value": False,
             "is_open.return_value": False,
         }
     )
@@ -1673,13 +1673,19 @@ def test_the_settings_window_opens_by_voice(
     assert mock_core.speak.call_args_list[0].args[0] == reply
 
 
+CLOSED = "Settings closed. The cursor follows your head."
+
+
 @pytest.mark.parametrize(
     ("command", "showing", "reply"),
     [
-        ("close", True, "Settings closed."),
-        ("hide tracking settings", True, "Settings closed."),
+        ("close", True, CLOSED),
+        ("hide tracking settings", True, CLOSED),
+        ("Done.", True, CLOSED),
+        ("start tracking", True, CLOSED),
         ("close settings", False, "The settings window isn't open."),
         ("close", False, None),
+        ("start tracking", False, None),
     ],
 )
 @patch.object(headtrack, "get_screen_size", return_value=(1920, 1080))
@@ -1709,6 +1715,57 @@ def test_the_settings_window_follows_the_voice(
     headtrack.listen_for_tracking_commands(mock_core)
 
     window.update.assert_called_once_with(controls_while_tracking())
+
+
+def test_the_settings_window_says_how_closing_it_goes_on(window):
+    """While tracking, closing lets the cursor follow; before, nothing's to close for."""
+    headtrack.tracking_active = True
+    headtrack.show_settings()
+    tracking = (window.description, window.button, window.cancel)
+    headtrack.tracking_active = False
+    headtrack.show_settings()
+
+    assert 'say "start tracking"' in tracking[0]
+    assert tracking[1] == "Start tracking"
+    assert tracking[2] == "Cancel"
+    assert window.cancel == ""
+    assert (window.description, window.button) == ('Say "start tracking" to begin.', "")
+    window.open.assert_called_with(headtrack.setting_controls())
+
+
+@patch.object(headtrack, "listen_for_tracking_commands")
+@patch.object(headtrack, "start_tracking", return_value=(True, "Tracking"))
+def test_starting_brings_an_open_window_up_to_date(
+    mock_start, mock_listen, window, mock_core
+):
+    """Opened from the Settings before tracking, it then gets its button."""
+    headtrack.settings.set("always_show", value=False)
+    window.is_open.return_value = True
+
+    def start():
+        headtrack.tracking_active = True
+        return True, "Tracking"
+
+    mock_start.side_effect = start
+
+    headtrack.handle("start tracking", mock_core)
+
+    assert window.button == "Start tracking"
+
+
+@pytest.mark.parametrize("tracking", [True, False])
+def test_the_cancel_button_stops_tracking(tracking, monkeypatch):
+    stop = Mock()
+    monkeypatch.setattr(headtrack, "stop_tracking", stop)
+    headtrack.tracking_active = tracking
+
+    headtrack.cancel_tracking()
+
+    assert stop.called is tracking
+
+
+def test_the_settings_window_cancels_tracking():
+    assert real_dialog.on_cancel is headtrack.cancel_tracking
 
 
 def test_stopping_tracking_closes_the_settings_window(window):
