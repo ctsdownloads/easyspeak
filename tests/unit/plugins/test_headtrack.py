@@ -17,6 +17,7 @@ real_dialog = headtrack.dialog
 def no_cameras(tmp_path, monkeypatch):
     """Keep tests from seeing the cameras of the machine they run on."""
     monkeypatch.setattr(headtrack, "VIDEO_DEVICES", tmp_path / "no-cameras")
+    monkeypatch.setattr(headtrack, "DEVICE_FILES", tmp_path / "no-devices")
     monkeypatch.delenv("EASYSPEAK_CAMERA", raising=False)
 
 
@@ -995,6 +996,57 @@ def test_cameras_keeps_one_node_per_device(tmp_path, monkeypatch):
     )
 
     assert headtrack.cameras() == [(0, "Logitech BRIO"), (4, "UGREEN 15389")]
+
+
+def test_cameras_leaves_out_infrared_ones(tmp_path, monkeypatch):
+    """A laptop's infrared camera, for face login, can't track a head."""
+    sysfs = write_video_devices(
+        tmp_path / "sys",
+        {"video0": (0, "Integrated Camera: Integrated C"), "video2": (0, "IR")},
+    )
+    monkeypatch.setattr(headtrack, "VIDEO_DEVICES", sysfs)
+    offered = {0: ["MJPG", "YUYV"], 2: ["GREY"]}
+    monkeypatch.setattr(headtrack, "picture_formats", offered.get)
+
+    assert [index for index, _name in headtrack.cameras()] == [0]
+
+
+def test_a_camera_whose_formats_are_unknown_is_offered(tmp_path, monkeypatch):
+    sysfs = write_video_devices(tmp_path / "sys", {"video0": (0, "Webcam")})
+    monkeypatch.setattr(headtrack, "VIDEO_DEVICES", sysfs)
+
+    assert headtrack.cameras() == [(0, "Webcam")]
+
+
+def test_a_usb_camera_is_called_by_its_own_full_name(tmp_path, monkeypatch):
+    """The kernel cuts names short; the camera's own name for itself is whole."""
+    sysfs = write_video_devices(
+        tmp_path / "sys", {"video0": (0, "Integrated Camera: Integrated C")}
+    )
+    plug_in_usb(sysfs, "video0", "00")
+    (sysfs / "video0" / "device" / "interface").write_text("Integrated Camera\n")
+    monkeypatch.setattr(headtrack, "VIDEO_DEVICES", sysfs)
+
+    assert headtrack.cameras() == [(0, "Integrated Camera")]
+
+
+def test_the_picture_formats_a_camera_offers(tmp_path, monkeypatch):
+    """The camera is asked for one format after the other, until it has no more."""
+    (tmp_path / "video2").touch()
+    monkeypatch.setattr(headtrack, "DEVICE_FILES", tmp_path)
+
+    def ioctl(_device, request, query):
+        assert request == headtrack.LIST_FORMAT
+        number, kind = headtrack.struct.unpack_from("II", query)
+        if number > 1:
+            raise OSError(22, "Invalid argument")
+        assert kind == headtrack.VIDEO_CAPTURE
+        query[44:48] = [b"GREY", b"Y10 "][number]
+
+    monkeypatch.setattr(headtrack.fcntl, "ioctl", ioctl)
+
+    assert headtrack.picture_formats(2) == ["GREY", "Y10 "]
+    assert headtrack.is_infrared(2) is True
 
 
 def test_cameras_skips_unreadable_devices(tmp_path, monkeypatch):

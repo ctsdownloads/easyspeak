@@ -178,7 +178,9 @@ The window shows what the camera sees, the part tracking looks at. While it's
 open, the cursor stays put; once it closes, tracking takes the way you look at
 the screen then as straight ahead. If the camera only sees darkness, e.g.
 behind a closed cover or laptop lid, or stops sending pictures, the window comes
-up to say so and what to do.
+up to say so and what to do. Infrared cameras, such as those for face login,
+aren't offered, as they can't follow a head; `EASYSPEAK_CAMERA` can still pick
+one.
 
 | Variable           | Default    | Effect                                    |
 | ------------------ | ---------- | ----------------------------------------- |
