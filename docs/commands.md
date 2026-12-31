@@ -73,6 +73,8 @@ Requires a webcam and additional dependencies — see [Installation](installatio
 | double click | Double click |
 | right click | Right click |
 
+Other commands, e.g. "bigger cursor", work while tracking, too; the cursor holds still meanwhile.
+
 ## Browser (Qutebrowser)
 
 | Command | Action |

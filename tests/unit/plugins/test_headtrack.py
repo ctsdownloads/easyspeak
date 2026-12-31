@@ -1946,3 +1946,65 @@ def test_the_camera_sends_compressed_pictures():
     cv2.VideoWriter_fourcc.assert_called_once_with("M", "J", "P", "G")
     first = cap.set.call_args_list[0].args
     assert first == (cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc.return_value)
+
+
+@patch.object(headtrack, "get_screen_size", return_value=(1920, 1080))
+def test_other_commands_go_on_to_the_other_plugins(mock_screen, mock_core_factory):
+    """E.g. a bigger cursor, which helps most while the head moves it."""
+    mock_core = mock_core_factory(transcribe_values=["bigger cursor", "stop tracking"])
+    held = []
+    mock_core.route_command.side_effect = lambda *a, **k: (
+        held.append(headtrack.frozen) or True
+    )
+    headtrack.tracking_active = True
+
+    headtrack.listen_for_tracking_commands(mock_core)
+
+    mock_core.route_command.assert_called_once_with("bigger cursor", skip="headtrack")
+    assert held == [True]
+    assert headtrack.frozen is False
+
+
+@patch.object(headtrack, "get_screen_size", return_value=(1920, 1080))
+def test_tracking_goes_on_after_another_plugin_s_command(
+    mock_screen, mock_core_factory
+):
+    mock_core = mock_core_factory(transcribe_values=["bigger cursor", "freeze", "stop"])
+    headtrack.tracking_active = True
+
+    headtrack.listen_for_tracking_commands(mock_core)
+
+    replies = [call.args[0] for call in mock_core.speak.call_args_list]
+    assert replies == ["Frozen", "Stopped"]
+
+
+@patch.object(headtrack, "get_screen_size", return_value=(1920, 1080))
+def test_saying_head_tracking_while_tracking_changes_nothing(
+    mock_screen, mock_core_factory
+):
+    mock_core = mock_core_factory(transcribe_values=["head tracking", "stop tracking"])
+    headtrack.tracking_active = True
+
+    headtrack.listen_for_tracking_commands(mock_core)
+
+    mock_core.route_command.assert_not_called()
+
+
+@pytest.mark.parametrize("asked", ["route", "tray"])
+@patch.object(headtrack, "get_screen_size", return_value=(1920, 1080))
+def test_quitting_through_another_plugin_ends_tracking(
+    mock_screen, asked, mock_core_factory
+):
+    mock_core = mock_core_factory(transcribe_values=["goodbye easyspeak", "freeze"])
+    if asked == "route":
+        mock_core.route_command.return_value = False
+    else:
+        mock_core.route_command.side_effect = lambda *a, **k: (
+            setattr(mock_core, "exit_requested", True) or True
+        )
+    headtrack.tracking_active = True
+
+    headtrack.listen_for_tracking_commands(mock_core)
+
+    assert headtrack.tracking_active is False
+    mock_core.speak.assert_not_called()

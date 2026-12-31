@@ -991,6 +991,9 @@ def handle(cmd, core):
 def listen_for_tracking_commands(core):
     """Handle tracking commands until tracking stops or the mode ends.
 
+    What isn't a tracking command goes on to the other plugins, e.g. for a
+    bigger cursor, with the cursor held still meanwhile, as another plugin's
+    mode, like the grid, may take over for a while.
     Core owns the listening loop (see
     [`listen_modal`][core.main.EasySpeak.listen_modal]) so the tray keeps working while
     tracking holds the microphone. The mode also ends as soon as the tracking
@@ -1137,3 +1140,14 @@ def listen_for_tracking_commands(core):
         ):
             dbus_call("Click", int(cursor_x), int(cursor_y))
             continue
+
+        if said == "tracking":
+            continue
+        held, frozen = frozen, True
+        try:
+            carry_on = core.route_command(spoken, skip=NAME)
+        finally:
+            frozen = held
+        if not carry_on or core.exit_requested:
+            stop_tracking()
+            return

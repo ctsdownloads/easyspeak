@@ -326,12 +326,15 @@ class EasySpeak:
                 commands.extend(plugin.COMMANDS)
         return commands
 
-    def route_command(self, cmd):
-        """Route command to appropriate plugin.
+    def route_command(self, cmd, skip=None):
+        """Route command to appropriate plugin. Plugin-facing.
 
-        A plugin that raises doesn't stop the others from trying the command. If none
-        takes it, the command was understood but carrying it out broke, so the user
-        hears an apology rather than "I didn't understand". Returns False to exit.
+        A plugin whose mode holds the microphone passes on what it doesn't
+        handle itself, naming itself as `skip` so the command doesn't come back
+        to it. A plugin that raises doesn't stop the others from trying the
+        command. If none takes it, the command was understood but carrying it
+        out broke, so the user hears an apology rather than "I didn't
+        understand". Returns False to exit.
         """
         cmd = strip_wake_words(cmd).lower()
         self.unrecognized = False
@@ -341,6 +344,8 @@ class EasySpeak:
 
         failed = False
         for plugin in self.plugins:
+            if skip == plugin.NAME:
+                continue
             try:
                 result = plugin.handle(cmd, self)
                 if result is True:
