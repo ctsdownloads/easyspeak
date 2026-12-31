@@ -3,10 +3,13 @@
 Uses a 6D rotation representation for smooth head pose estimation.
 """
 
+import contextlib
+import fcntl
 import importlib.util
 import logging
 import math
 import os
+import struct
 import subprocess
 import threading
 import time
@@ -59,6 +62,13 @@ frozen = False
 NUDGE_AMOUNT = 15
 
 VIDEO_DEVICES = Path("/sys/class/video4linux")
+DEVICE_FILES = Path("/dev")
+
+# Asks a camera for one of its picture formats (VIDIOC_ENUM_FMT).
+LIST_FORMAT = 0xC0405602
+VIDEO_CAPTURE = 1
+# Infrared cameras, e.g. for face login, offer only grey pictures.
+GREY_FORMATS = {"GREY", "Y10 ", "Y12 ", "Y16 "}
 
 # The camera picture in the settings window: its size in pixels, and how long
 # to wait at least between two pictures.
@@ -105,7 +115,9 @@ def cameras():
     """Every camera's streaming node, as `(index, name)` pairs, lowest first.
 
     One camera owns several `/dev/video*` nodes; the kernel numbers them within
-    the device and only node 0 streams video, so the rest are skipped.
+    the device and only node 0 streams video, so the rest are skipped. So are
+    infrared cameras, which tracking can't use. A USB camera's name is the one
+    it gives itself, as the kernel's is cut short.
     """
     found = []
     for device in VIDEO_DEVICES.glob("video*"):
@@ -116,8 +128,32 @@ def cameras():
             index = int(device.name.removeprefix("video"))
         except (OSError, ValueError):
             continue
+        if is_infrared(index):
+            continue
+        with contextlib.suppress(OSError):
+            name = (device / "device" / "interface").read_text().strip() or name
         found.append((index, name))
     return sorted(found)
+
+
+def picture_formats(index):
+    """The picture formats camera `index` offers, by their four-letter codes."""
+    formats = []
+    try:
+        with (DEVICE_FILES / f"video{index}").open("rb", buffering=0) as device:
+            while True:
+                query = bytearray(64)
+                struct.pack_into("II", query, 0, len(formats), VIDEO_CAPTURE)
+                fcntl.ioctl(device, LIST_FORMAT, query)
+                formats.append(query[44:48].decode("ascii", "replace"))
+    except OSError:
+        return formats
+
+
+def is_infrared(index):
+    """Whether camera `index` is an infrared one, as it offers only grey pictures."""
+    formats = picture_formats(index)
+    return bool(formats) and set(formats) <= GREY_FORMATS
 
 
 def camera_id(index, name):
