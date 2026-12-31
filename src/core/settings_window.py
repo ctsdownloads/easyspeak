@@ -7,11 +7,12 @@ controls as they are now and, optionally, the labels of a `button` and a
 button; or `{"picture": ...}`, a base64 JPEG image to show above the controls;
 or `{"notice": ...}`, a text to show in the picture's place; or `{"present":
 true}`, to come to the front. Started with `--picture`, it keeps room for the
-picture from the start. Once showing, the window writes back `{"ready": true}`,
-then a line `{"key": ..., "value": ...}` for each change the user makes, a
-choice's value being the position of the option picked, and a switch's true or
-false, and `{"cancelled": true}` if the cancel button closed it. It quits when
-told to, when closed, or when EasySpeak is gone.
+picture from the start, with a spinner and the message's `waiting` text there
+until the first picture or notice. Once showing, the window writes back
+`{"ready": true}`, then a line `{"key": ..., "value": ...}` for each change the
+user makes, a choice's value being the position of the option picked, and a
+switch's true or false, and `{"cancelled": true}` if the cancel button closed
+it. It quits when told to, when closed, or when EasySpeak is gone.
 
 Everything GUI is imported inside [`main`][core.settings_window.main], so the
 module stays importable without PyGObject or a display. Like the About dialog it
@@ -76,6 +77,7 @@ def main():  # pragma: no cover - needs libadwaita and a display; run live
         state["cancel"].set_label(cancel)
         state["cancel"].set_visible(bool(cancel))
         state["header"].set_show_end_title_buttons(not (button or cancel))
+        state["waiting_text"].set_label(message.get("waiting", ""))
         group = Adw.PreferencesGroup.new()
         group.set_description(message.get("description", ""))
         for control in message.get("controls", []):
@@ -91,11 +93,13 @@ def main():  # pragma: no cover - needs libadwaita and a display; run live
         state["picture"].set_from_paintable(Gdk.Texture.new_from_bytes(data))
         state["picture"].set_visible(True)
         state["notice"].set_visible(False)
+        state["waiting"].set_visible(False)
 
     def notify(text):
         state["notice_text"].set_label(text)
         state["notice"].set_visible(True)
         state["picture"].set_visible(False)
+        state["waiting"].set_visible(False)
 
     def row(control):
         key = control["key"]
@@ -183,8 +187,25 @@ def main():  # pragma: no cover - needs libadwaita and a display; run live
         picture.set_pixel_size(PICTURE_SIZE)
         picture.set_size_request(PICTURE_SIZE, PICTURE_SIZE)
         picture.set_margin_top(12)
-        picture.set_visible("--picture" in sys.argv)
+        picture.set_visible(False)
         box.append(picture)
+        waiting = Gtk.Box.new(Gtk.Orientation.VERTICAL, 12)
+        waiting.set_size_request(-1, PICTURE_SIZE)
+        waiting.set_margin_top(12)
+        waiting.set_visible("--picture" in sys.argv)
+        spinner = Adw.Spinner.new() if hasattr(Adw, "Spinner") else Gtk.Spinner()
+        spinner.set_size_request(48, 48)
+        spinner.set_vexpand(True)
+        spinner.set_valign(Gtk.Align.END)
+        if isinstance(spinner, Gtk.Spinner):
+            spinner.start()
+        waiting.append(spinner)
+        waiting_text = Gtk.Label.new("")
+        waiting_text.set_vexpand(True)
+        waiting_text.set_valign(Gtk.Align.START)
+        waiting_text.add_css_class("dim-label")
+        waiting.append(waiting_text)
+        box.append(waiting)
         notice = Gtk.Box.new(Gtk.Orientation.VERTICAL, 12)
         notice.set_size_request(-1, PICTURE_SIZE)
         notice.set_valign(Gtk.Align.CENTER)
@@ -218,6 +239,8 @@ def main():  # pragma: no cover - needs libadwaita and a display; run live
             picture=picture,
             notice=notice,
             notice_text=notice_text,
+            waiting=waiting,
+            waiting_text=waiting_text,
         )
         channel = GLib.IOChannel.unix_new(sys.stdin.fileno())
         GLib.io_add_watch(

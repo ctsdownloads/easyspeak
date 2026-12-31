@@ -106,6 +106,9 @@ msgstr "Velocità ridotta."
 msgid "Start tracking"
 msgstr "Avvia tracciamento"
 
+msgid "Starting camera…"
+msgstr "Avvio della fotocamera…"
+
 msgid "Starting head tracking."
 msgstr "Avvio il tracciamento della testa."
 

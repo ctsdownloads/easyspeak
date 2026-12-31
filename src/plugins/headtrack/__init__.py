@@ -313,7 +313,10 @@ def cancel_tracking():
 
 
 dialog = SettingsDialog(
-    _("Head tracking"), change_setting, picture=True, on_cancel=cancel_tracking
+    _("Head tracking"),
+    change_setting,
+    picture=_("Starting camera…"),
+    on_cancel=cancel_tracking,
 )
 
 HELP_WHILE_TRACKING = _(

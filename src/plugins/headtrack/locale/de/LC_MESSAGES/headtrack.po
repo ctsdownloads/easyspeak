@@ -110,6 +110,9 @@ msgstr "Geschwindigkeit verringert."
 msgid "Start tracking"
 msgstr "Verfolgung starten"
 
+msgid "Starting camera…"
+msgstr "Kamera wird gestartet …"
+
 msgid "Starting head tracking."
 msgstr "Kopfbewegungsverfolgung wird gestartet."
 
