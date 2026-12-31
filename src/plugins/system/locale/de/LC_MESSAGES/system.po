@@ -18,6 +18,15 @@ msgstr ""
 msgid "Brighter."
 msgstr "Heller."
 
+msgid "Cursor enlarged."
+msgstr "Mauszeiger vergrößert."
+
+msgid "Cursor reduced."
+msgstr "Mauszeiger verkleinert."
+
+msgid "Cursor reset."
+msgstr "Mauszeiger zurückgesetzt."
+
 msgid "Dimmer."
 msgstr "Dunkler."
 
@@ -30,11 +39,23 @@ msgstr "Nicht stören an."
 msgid "System controls"
 msgstr "Systemsteuerung"
 
+msgid "That's the largest size."
+msgstr "Das ist die größte Stufe."
+
+msgid "That's the smallest size."
+msgstr "Das ist die kleinste Stufe."
+
+msgid "The cursor is that size already."
+msgstr "Der Mauszeiger hat diese Größe schon."
+
 msgid "adjust screen brightness"
 msgstr "Bildschirmhelligkeit anpassen"
 
 msgid "adjust volume"
 msgstr "Lautstärke anpassen"
+
+msgid "change the cursor size"
+msgstr "Mauszeigergröße ändern"
 
 msgid "toggle mute"
 msgstr "stumm schalten / aufheben"

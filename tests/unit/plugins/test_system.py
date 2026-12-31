@@ -1,6 +1,6 @@
 """Tests for the system plugin module."""
 
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 from easyspeak.plugins import system
@@ -322,3 +322,100 @@ def test_handle_dnd_without_a_direction_falls_through(command, mock_core):
 def test_handle_ignores_substring_matches(command, mock_core):
     """When a word merely contains a trigger then no system command fires."""
     assert system.handle(command, mock_core) is None
+
+
+def cursor_core(mock_core, size="24"):
+    """A core whose desktop has the cursor at `size`, keeping the sizes set."""
+    sizes = [size]
+
+    def host_run(cmd):
+        if cmd[:2] == ["gsettings", "set"]:
+            sizes.append(cmd[-1])
+        return Mock(stdout=f"{sizes[-1]}\n")
+
+    mock_core.host_run.side_effect = host_run
+    return sizes
+
+
+@pytest.mark.parametrize(
+    ("command", "before", "after", "reply"),
+    [
+        ("bigger cursor", "24", "32", "Cursor enlarged."),
+        ("make the pointer larger", "32", "48", "Cursor enlarged."),
+        ("smaller cursor", "48", "32", "Cursor reduced."),
+        ("normal cursor", "96", "24", "Cursor reset."),
+        ("bigger cursor", "40", "48", "Cursor enlarged."),
+        ("giant cursor", "24", "96", "Cursor enlarged."),
+        ("make the pointer huge", "32", "96", "Cursor enlarged."),
+        ("tiny cursor", "64", "24", "Cursor reduced."),
+        ("smallest pointer", "48", "24", "Cursor reduced."),
+        ("medium cursor", "24", "48", "Cursor enlarged."),
+        ("medium pointer", "96", "48", "Cursor reduced."),
+        ("large pointer", "24", "32", "Cursor enlarged."),
+        ("big cursor", "32", "48", "Cursor enlarged."),
+        ("small pointer", "48", "32", "Cursor reduced."),
+    ],
+)
+def test_the_cursor_size_changes_by_voice(command, before, after, reply, mock_core):
+    sizes = cursor_core(mock_core, before)
+
+    assert system.handle(command, mock_core) is True
+
+    assert sizes == [before, after]
+    mock_core.speak.assert_called_once_with(reply)
+
+
+@pytest.mark.parametrize(
+    ("command", "size", "reply"),
+    [
+        ("bigger cursor", "96", "That's the largest size."),
+        ("smaller cursor", "24", "That's the smallest size."),
+        ("giant cursor", "96", "That's the largest size."),
+        ("tiny cursor", "24", "That's the smallest size."),
+        ("medium cursor", "48", "The cursor is that size already."),
+    ],
+)
+def test_the_cursor_size_stops_at_the_ends(command, size, reply, mock_core):
+    sizes = cursor_core(mock_core, size)
+
+    system.handle(command, mock_core)
+
+    assert sizes == [size]
+    mock_core.speak.assert_called_once_with(reply)
+
+
+def test_a_cursor_size_that_cant_be_read_counts_as_normal(mock_core):
+    mock_core.host_run.return_value = Mock(stdout="")
+
+    system.change_cursor_size(mock_core, "bigger")
+
+    mock_core.host_run.assert_called_with(
+        ["gsettings", "set", "org.gnome.desktop.interface", "cursor-size", "32"]
+    )
+
+
+def test_the_cursor_size_on_cinnamon(monkeypatch):
+    """Linux Mint's desktop keeps it in its own settings."""
+    monkeypatch.setenv("XDG_CURRENT_DESKTOP", "X-Cinnamon")
+
+    assert system.cursor_setting() == ["org.cinnamon.desktop.interface", "cursor-size"]
+
+
+@pytest.mark.parametrize("command", ["cursor", "bigger", "show the pointer"])
+def test_the_cursor_size_needs_both_words(command, mock_core):
+    assert system.handle(command, mock_core) is None
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "Cursor enlarged.",
+        "Cursor reduced.",
+        "Cursor reset.",
+        "That's the largest size.",
+        "That's the smallest size.",
+        "The cursor is that size already.",
+    ],
+)
+def test_cursor_size_replies_cannot_re_trigger_themselves(reply, mock_core):
+    assert system.handle(reply.lower(), mock_core) is None

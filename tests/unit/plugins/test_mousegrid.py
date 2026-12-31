@@ -621,6 +621,34 @@ def test_handle_ignores_words_merely_containing_a_trigger(
     assert not mock_show_grid.called
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        "bigger cursor",
+        "make the pointer smaller",
+        "cursor más grande",
+        "giant cursor",
+        "giant pointer",
+        "tiny cursor",
+        "tiny pointer",
+        "cursor gigante",
+        "medium cursor",
+        "large pointer",
+        "small pointer",
+        "big cursor",
+        "cursor grande",
+        "großer cursor",
+        "cursor kleiner",
+    ],
+)
+@patch.object(mousegrid_plugin, "show_grid")
+def test_handle_leaves_the_cursor_size_to_the_system_plugin(
+    mock_show_grid, command, mock_core
+):
+    assert mousegrid_plugin.handle(command, mock_core) is None
+    assert not mock_show_grid.called
+
+
 @patch.object(mousegrid_plugin, "listen_for_grid_commands")
 @patch.object(mousegrid_plugin, "show_grid")
 def test_handle_again_ignores_words_containing_a_trigger(

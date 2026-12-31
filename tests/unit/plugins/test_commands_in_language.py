@@ -376,3 +376,37 @@ def test_files_opens_the_pictures_as_photos(mock_open, mock_core):
     assert files.handle("zeige die fotos", mock_core) is True
     assert files.handle("open photos", mock_core) is True
     assert [c.args[0] for c in mock_open.call_args_list] == ["~/Pictures", "~/Pictures"]
+
+
+@pytest.mark.parametrize(
+    ("language", "command", "change"),
+    [
+        ("de", "mauszeiger größer", "bigger"),
+        ("de", "zeiger kleiner", "smaller"),
+        ("es", "cursor más grande", "bigger"),
+        ("fr", "curseur plus petit", "smaller"),
+        ("it", "cursore normale", "normal"),
+        ("de", "mauszeiger riesig", "largest"),
+        ("es", "el cursor más grande", "bigger"),
+        ("es", "cursor gigante", "largest"),
+        ("fr", "curseur minuscule", "smallest"),
+        ("it", "puntatore enorme", "largest"),
+        ("de", "mauszeiger mittelgroß", "medium"),
+        ("es", "cursor mediano", "medium"),
+        ("fr", "curseur moyen", "medium"),
+        ("it", "cursore medio", "medium"),
+        ("de", "großer mauszeiger", "bigger"),
+        ("de", "kleiner zeiger", "smaller"),
+        ("es", "puntero pequeño", "smaller"),
+        ("fr", "grand curseur", "bigger"),
+        ("it", "cursore piccolo", "smaller"),
+    ],
+)
+def test_cursor_size_in_every_language(language, command, change, monkeypatch):
+    monkeypatch.setattr(system, "vocab", Vocabulary(system.__file__, language=language))
+
+    with patch.object(system, "change_cursor_size") as change_size:
+        assert system.handle(command, Mock()) is True
+
+    change_size.assert_called_once()
+    assert change_size.call_args.args[1] == change
