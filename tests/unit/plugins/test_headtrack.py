@@ -1656,8 +1656,9 @@ def test_starting_tracking_takes_over_the_camera(monkeypatch):
     assert not headtrack.preview_thread.is_alive()
 
 
-def test_the_settings_window_keeps_room_for_the_camera():
-    assert real_dialog.picture is True
+def test_the_settings_window_tells_the_camera_is_starting():
+    """The camera takes a moment, so an empty spot doesn't look broken."""
+    assert real_dialog.picture == "Starting camera…"
 
 
 @pytest.mark.parametrize(

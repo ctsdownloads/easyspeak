@@ -150,7 +150,9 @@ def test_a_window_with_room_for_a_picture(tmp_path, monkeypatch):
     monkeypatch.setattr(settings_dialog, "WINDOW_HELPER", str(script))
     monkeypatch.setenv("EASYSPEAK_ATSPI_PYTHON", sys.executable)
     changes = []
-    dialog = SettingsDialog("Head tracking", lambda *c: changes.append(c), picture=True)
+    dialog = SettingsDialog(
+        "Head tracking", lambda *c: changes.append(c), picture="Starting camera…"
+    )
 
     dialog.open([])
     wait_for(changes, 1)
@@ -299,6 +301,18 @@ def test_the_window_gets_the_cancel_button(monkeypatch):
     dialog.update([])
 
     assert sent[0]["cancel"] == "Cancel"
+
+
+def test_the_window_tells_the_picture_is_on_its_way(monkeypatch):
+    dialog = SettingsDialog(
+        "Head tracking", lambda *c: None, picture="Starting camera…"
+    )
+    sent = []
+    monkeypatch.setattr(dialog, "_send", sent.append)
+
+    dialog.update([])
+
+    assert sent[0]["waiting"] == "Starting camera…"
 
 
 CANCELLING = """

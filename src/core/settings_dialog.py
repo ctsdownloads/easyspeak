@@ -71,13 +71,13 @@ class SettingsDialog:
     window, in place of the usual close button; `on_cancel()` hears that the
     cancel button closed it. Changing these shows with the next `open` or
     `update`.
-    With `picture`, the window keeps room above them for `show_picture`, so the
-    controls stay in view when the first picture comes.
+    With `picture`, a text such as "Starting camera…", the window keeps room
+    above them for `show_picture` and shows the text there, with a spinner,
+    until the first picture comes. The controls thus stay in view, and it's
+    clear the picture is on its way.
     """
 
-    def __init__(
-        self, title, on_change, description="", *, picture=False, on_cancel=None
-    ):
+    def __init__(self, title, on_change, description="", *, picture="", on_cancel=None):
         """Prepare the window, which opens only when asked to."""
         self.title = title
         self.on_change = on_change
@@ -148,6 +148,7 @@ class SettingsDialog:
                 "controls": controls,
                 "button": self.button,
                 "cancel": self.cancel,
+                "waiting": self.picture,
             }
         )
 
