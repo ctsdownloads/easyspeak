@@ -436,8 +436,14 @@ def spoken_number(word):
 
 
 def open_camera(cv2, index):
-    """Open camera `index` for tracking, at a size the model handles quickly."""
+    """Open camera `index` for tracking, at a size the model handles quickly.
+
+    The pictures come compressed: uncompressed ones take most of what a USB 2
+    hub can carry, e.g. one in a monitor, and arrive scrambled when it falls
+    short, while a damaged compressed one is left out.
+    """
     cap = cv2.VideoCapture(index)
+    cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
     cap.set(cv2.CAP_PROP_FPS, 30)
