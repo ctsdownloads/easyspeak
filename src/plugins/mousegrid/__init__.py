@@ -70,6 +70,46 @@ GRID_TRIGGERS = {
     "crosshair",
 }
 
+# Asking for a bigger or smaller cursor names it too, but is for the system plugin.
+CURSOR_SIZE_WORDS = {
+    "bigger",
+    "larger",
+    "smaller",
+    "normal",
+    "default",
+    "giant",
+    "huge",
+    "biggest",
+    "largest",
+    "tiny",
+    "smallest",
+    "medium",
+    "big",
+    "large",
+    "small",
+    "groß",
+    "große",
+    "großer",
+    "größer",
+    "klein",
+    "kleine",
+    "kleiner",
+    "riesig",
+    "winzig",
+    "mittelgroß",
+    "grande",
+    "mayor",
+    "pequeño",
+    "menor",
+    "predeterminado",
+    "gigante",
+    "enorme",
+    "máximo",
+    "diminuto",
+    "mínimo",
+    "mediano",
+}
+
 # Number parsing - word to digit
 WORD_TO_NUM = {
     "one": 1,
@@ -501,6 +541,7 @@ def handle(cmd, core):
         any(w in words for w in GRID_TRIGGERS)
         and "close" not in words
         and "hide" not in words
+        and not CURSOR_SIZE_WORDS & set(words)
     ):
         show_grid()
         listen_for_grid_commands(core)

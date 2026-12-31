@@ -245,6 +245,7 @@ Folders open in whatever file manager your desktop is configured for (via
 | mute | Toggle mute |
 | brightness up/down | Adjust brightness |
 | do not disturb on/off | Toggle notifications |
+| bigger / smaller / normal cursor | Change the cursor size, on GNOME and Cinnamon ("large" / "small" cursor, too); "giant" / "medium" / "tiny" cursor for the largest, middle or smallest size |
 
 Volume changes are silent — GNOME's own on-screen display and chime acknowledge
 them.

@@ -1,4 +1,6 @@
-"""System Plugin - Volume, brightness, do not disturb."""
+"""System Plugin - Volume, brightness, do not disturb, cursor size."""
+
+import os
 
 from easyspeak.core.i18n import translator
 from easyspeak.core.vocabulary import Vocabulary
@@ -18,6 +20,9 @@ COMMANDS = [
     f"{vocab.say('mute', limit=1)} - " + _("toggle mute"),
     f"{vocab.say('brightness', limit=1)} {UP_DOWN} - " + _("adjust screen brightness"),
     f"{vocab.say('dnd', limit=1)} {ON_OFF} - " + _("toggle notifications"),
+    f"{vocab.say('bigger', limit=1)}/{vocab.say('smaller', limit=1)}/"
+    f"{vocab.say('normal', limit=1)} {vocab.say('cursor', limit=1)} - "
+    + _("change the cursor size"),
 ]
 
 core = None
@@ -119,6 +124,62 @@ def dnd_off(core):
     )
 
 
+# The cursor sizes the desktop's accessibility settings offer, the normal one first.
+CURSOR_SIZES = [24, 32, 48, 64, 96]
+MEDIUM_CURSOR_SIZE = 48
+
+
+def cursor_setting():
+    """The `gsettings` schema and key of the cursor size, Cinnamon's or GNOME's."""
+    if "cinnamon" in os.environ.get("XDG_CURRENT_DESKTOP", "").lower():
+        return ["org.cinnamon.desktop.interface", "cursor-size"]
+    return ["org.gnome.desktop.interface", "cursor-size"]
+
+
+def cursor_size(core):
+    """The cursor size now in effect, or the normal one if it can't be read."""
+    result = core.host_run(["gsettings", "get", *cursor_setting()])
+    try:
+        return int(result.stdout.strip())
+    except (AttributeError, TypeError, ValueError):
+        return CURSOR_SIZES[0]
+
+
+def change_cursor_size(core, change):
+    """Change the cursor size as `change` says, the word for it in the vocabulary.
+
+    "bigger" and "smaller" go one size up or down, "largest", "smallest" and
+    "medium" straight there, and "normal" back to the normal size. The reply
+    names no size word, so hearing it back changes nothing.
+    """
+    now = cursor_size(core)
+    bigger = [size for size in CURSOR_SIZES if size > now]
+    smaller = [size for size in CURSOR_SIZES if size < now]
+    new = {
+        "bigger": bigger[:1],
+        "largest": bigger[-1:],
+        "smaller": smaller[-1:],
+        "smallest": smaller[:1],
+        "medium": [MEDIUM_CURSOR_SIZE] if now != MEDIUM_CURSOR_SIZE else [],
+        "normal": CURSOR_SIZES[:1],
+    }[change]
+    if not new:
+        if change in ("bigger", "largest"):
+            core.speak(_("That's the largest size."))
+        elif change in ("smaller", "smallest"):
+            core.speak(_("That's the smallest size."))
+        else:
+            core.speak(_("The cursor is that size already."))
+        return
+    core.host_run(["gsettings", "set", *cursor_setting(), str(new[0])])
+    if change == "normal":
+        core.speak(_("Cursor reset."))
+    elif new[0] > now:
+        core.speak(_("Cursor enlarged."))
+    else:
+        core.speak(_("Cursor reduced."))
+
+
 def handle(cmd, core):
     """Route a volume/brightness/DND command; return None if none matched.
 
@@ -178,5 +239,11 @@ def handle(cmd, core):
             core.speak(_("Do not disturb off."))
             dnd_off(core)
         return True
+
+    if says("cursor"):
+        for change in ("largest", "smallest", "medium", "bigger", "smaller", "normal"):
+            if says(change):
+                change_cursor_size(core, change)
+                return True
 
     return None  # Not handled
