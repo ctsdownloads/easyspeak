@@ -2,7 +2,7 @@
 
 The window is drawn by [`core.settings_window`][core.settings_window] in its
 own process, for the same reasons as the About dialog. A plugin describes its
-controls, a choice from a list or a number on a slider, and gets told of every
+controls, a choice from a list, a number on a slider or a switch, and gets told of every
 change the user makes in the window; changes made by voice it sends with
 `update`, so the window always shows what is in effect. A picture above the
 controls, such as a camera's view, it sends with `show_picture`, and a notice
@@ -19,6 +19,8 @@ import sys
 import threading
 from pathlib import Path
 
+from .settings_window import APP_ID
+
 logger = logging.getLogger(__name__)
 
 WINDOW_HELPER = str(Path(__file__).with_name("settings_window.py"))
@@ -33,6 +35,32 @@ def choice(key, label, options, value):
 def slider(key, label, low, high, value):
     """A control to set a number from `low` to `high`, in even ratios."""
     return {"key": key, "label": label, "min": low, "max": high, "value": value}
+
+
+def switch(key, label, value, note_off=""):
+    """A control to turn something on or off; `note_off` is shown while it's off."""
+    return {"key": key, "label": label, "active": value, "note_off": note_off}
+
+
+def focus_window(app_id):
+    """Have the EasySpeak extension raise the window of `app_id`; False if it can't."""
+    call = [
+        "gdbus",
+        "call",
+        "--session",
+        "--dest",
+        "org.gnome.Shell",
+        "--object-path",
+        "/org/easyspeak/Desktop",
+        "--method",
+        "org.easyspeak.Desktop.FocusWindow",
+        app_id,
+    ]
+    try:
+        result = subprocess.run(call, capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return result.returncode == 0 and "true" in result.stdout
 
 
 class SettingsDialog:
@@ -66,6 +94,7 @@ class SettingsDialog:
         """
         if self.is_open():
             self.update(controls)
+            self.bring_forward()
             return True
         python = os.environ.get("EASYSPEAK_ATSPI_PYTHON", sys.executable)
         try:
@@ -91,6 +120,15 @@ class SettingsDialog:
         )
         self._window = None
         return False
+
+    def bring_forward(self):
+        """Raise the window above the others, e.g. when asked for while open.
+
+        GNOME lets only its Shell raise a window, which the EasySpeak extension
+        does; elsewhere, the window asks the desktop itself.
+        """
+        if not focus_window(APP_ID):
+            self._send({"present": True})
 
     def update(self, controls):
         """Show `controls` as they are now, e.g. after a change made by voice."""

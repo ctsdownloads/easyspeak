@@ -5,6 +5,7 @@ from collections import deque
 from pathlib import Path
 
 import pytest
+from easyspeak.core.control import write_settings_pages
 from easyspeak.core.statusnotifier import (
     BUS_NAME,
     CONTROL_PATH,
@@ -242,6 +243,30 @@ class TestClicks:
         )
 
         assert control.read_text() == "help"
+
+    def test_settings_entry_opens_its_window(self, control):
+        """A plugin's settings entry asks the daemon to open that window."""
+        page = {"label": "Head tracking settings", "command": "settings headtrack"}
+        write_settings_pages([page], control.with_name("settings-pages.json"))
+        bus = FakeBus()
+        tray = started(bus, control)
+
+        reply = answer(
+            tray, bus, call(MENU_PATH, MENU, "GetLayout", "iias", (0, -1, []))
+        )
+        _revision, (_root, _props, children) = reply.body
+        entries = {child[1][1].get("label"): child[1][0] for child in children}
+        tray.handle(
+            call(
+                MENU_PATH,
+                MENU,
+                "Event",
+                "isvu",
+                (entries[("s", page["label"])], "clicked", ("s", ""), 0),
+            )
+        )
+
+        assert control.read_text() == "settings headtrack"
 
     def test_hovering_a_menu_entry_does_nothing(self, control):
         """Only clicks count; panels also report hovering."""
@@ -526,3 +551,18 @@ class TestMenuLogic:
 
     def test_separators_send_nothing(self):
         assert menu_command(2, "muted") is None
+
+    def test_settings_entries_come_before_help(self):
+        """The settings windows are listed after "Start at Login", in order."""
+        pages = [
+            {"label": "First settings", "command": "settings first"},
+            {"label": "Second settings", "command": "settings second"},
+        ]
+        labels = [
+            props.get("label")
+            for _id, props in menu_items("muted", starts_at_login=False, pages=pages)
+        ]
+
+        assert labels[3:6] == ["First settings", "Second settings", "Help"]
+        assert menu_command(101, "muted", pages) == "settings second"
+        assert menu_command(102, "muted", pages) is None

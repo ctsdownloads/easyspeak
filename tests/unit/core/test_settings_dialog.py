@@ -6,8 +6,10 @@ import time
 from unittest.mock import Mock
 
 import pytest
-from easyspeak.core import settings_dialog
-from easyspeak.core.settings_dialog import SettingsDialog, choice, slider
+from easyspeak.core import settings_dialog, settings_window
+from easyspeak.core.settings_dialog import SettingsDialog, choice, slider, switch
+
+real_focus_window = settings_dialog.focus_window
 
 # Stands in for the window: reports what it was shown, then the user's change.
 WINDOW = """
@@ -21,6 +23,16 @@ for line in sys.stdin:
     message = json.loads(line)
     print(json.dumps({"key": "update", "value": message.get("controls", message)}), flush=True)
 """
+
+
+@pytest.fixture(autouse=True)
+def raised(monkeypatch):
+    """Keep tests from raising real windows; collect what they asked to raise."""
+    raised = []
+    monkeypatch.setattr(
+        settings_dialog, "focus_window", lambda app_id: raised.append(app_id) or True
+    )
+    return raised
 
 
 @pytest.fixture
@@ -77,6 +89,52 @@ def test_opening_an_open_window_updates_it(window):
 
     assert changes[1][0] == "update"
     dialog.close()
+
+
+def test_opening_an_open_window_brings_it_forward(window, raised):
+    """Asked for from the Settings while open, e.g. behind them, it comes to the front."""
+    dialog = SettingsDialog("Head tracking", lambda *c: None)
+    dialog.open([])
+
+    dialog.open([])
+
+    assert raised == [settings_window.APP_ID]
+    dialog.close()
+
+
+def test_the_window_brings_itself_forward_where_the_shell_cant(monkeypatch):
+    monkeypatch.setattr(settings_dialog, "focus_window", lambda app_id: False)
+    dialog = SettingsDialog("Head tracking", lambda *c: None)
+    sent = []
+    monkeypatch.setattr(dialog, "_send", sent.append)
+
+    dialog.bring_forward()
+
+    assert sent == [{"present": True}]
+
+
+@pytest.mark.parametrize(
+    ("outcome", "focused"),
+    [
+        (Mock(returncode=0, stdout="(true,)\n"), True),
+        (Mock(returncode=0, stdout="(false,)\n"), False),
+        (Mock(returncode=1, stdout=""), False),
+        (FileNotFoundError("gdbus"), False),
+    ],
+)
+def test_focusing_a_window_through_the_extension(outcome, focused, monkeypatch):
+    run = (
+        Mock(side_effect=[outcome])
+        if isinstance(outcome, Exception)
+        else Mock(return_value=outcome)
+    )
+    monkeypatch.setattr(settings_dialog.subprocess, "run", run)
+
+    assert real_focus_window("io.example.App") is focused
+    assert run.call_args.args[0][-2:] == [
+        "org.easyspeak.Desktop.FocusWindow",
+        "io.example.App",
+    ]
 
 
 def test_a_window_with_room_for_a_picture(tmp_path, monkeypatch):
@@ -209,3 +267,12 @@ def test_a_picture_and_a_notice_reach_the_window(window):
 
 def test_a_picture_for_a_closed_window_is_dropped():
     SettingsDialog("Head tracking", lambda *c: None).show_picture(b"jpeg")
+
+
+def test_a_switch_carries_its_note_for_when_it_is_off():
+    assert switch("always", "Always", value=False, note_off="Turn it on later") == {
+        "key": "always",
+        "label": "Always",
+        "active": False,
+        "note_off": "Turn it on later",
+    }

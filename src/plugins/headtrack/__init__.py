@@ -3,6 +3,7 @@
 Uses a 6D rotation representation for smooth head pose estimation.
 """
 
+import importlib.util
 import logging
 import math
 import os
@@ -13,7 +14,7 @@ from pathlib import Path
 
 from easyspeak.core.i18n import translator
 from easyspeak.core.settings import Settings
-from easyspeak.core.settings_dialog import SettingsDialog, choice, slider
+from easyspeak.core.settings_dialog import SettingsDialog, choice, slider, switch
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +23,7 @@ _ = translator(__file__)
 NAME = "headtrack"
 LABEL = _("Head tracking")
 DESCRIPTION = "Head tracking for cursor control"
+SETTINGS = _("Head tracking settings")
 PRIORITY = 0
 
 COMMANDS = [
@@ -37,6 +39,7 @@ COMMANDS = [
     _("faster / slower, much faster / much slower - cursor speed"),
     _("next camera, camera two - switch the camera"),
     _("tracking settings, close - show or hide the settings window"),
+    _("always show, don't always show - open the settings window on every start"),
 ]
 
 settings = Settings(NAME)
@@ -46,6 +49,8 @@ tracking_active = False
 tracking_thread = None
 stop_event = threading.Event()
 tracking_started = threading.Event()
+preview_thread = None
+preview_stop = threading.Event()
 start_failure = None
 STARTUP_TIMEOUT = 60.0
 cursor_x = 960
@@ -59,6 +64,8 @@ VIDEO_DEVICES = Path("/sys/class/video4linux")
 # to wait at least between two pictures.
 PREVIEW_SIZE = 320
 PREVIEW_INTERVAL = 0.03
+# How often, in seconds, the window looks for cameras plugged in or out.
+CAMERA_LOOK_INTERVAL = 1.0
 
 # A camera behind a closed cover or laptop lid sends nearly black pictures: their
 # average brightness, from 0 to 255, stays below this.
@@ -213,8 +220,26 @@ def change_speed(factor):
     return _("Speed increased.") if factor > 1 else _("Speed reduced.")
 
 
+def always_show():
+    """Whether the settings window opens each time tracking starts."""
+    return settings.get_bool("always_show", default=True)
+
+
+def set_always_show(value):
+    """Open the settings window each time tracking starts, or not; returns the reply.
+
+    Tracking keeps listening, so neither reply contains the words that set this.
+    """
+    settings.set("always_show", value)
+    return (
+        _("The window will open each time tracking starts.")
+        if value
+        else _("The window will open only when you ask for it.")
+    )
+
+
 def setting_controls():
-    """The settings window's controls, showing the camera and speed in effect."""
+    """The settings window's controls, showing the choices in effect."""
     found = cameras()
     _index, current = choose_camera()
     ids = [camera_id(index, name) for index, name in found]
@@ -224,6 +249,14 @@ def setting_controls():
         picked = ids.index(current) if current in ids else 0
         controls.append(choice("camera", _("Camera"), options, picked))
     controls.append(slider("speed", _("Cursor speed"), MIN_SPEED, MAX_SPEED, speed()))
+    controls.append(
+        switch(
+            "always_show",
+            _("Show this window before starting"),
+            always_show(),
+            _("Change this in the Settings anytime") if tracking_active else "",
+        )
+    )
     return controls
 
 
@@ -233,17 +266,108 @@ def change_setting(key, value):
         switch_camera(int(value) + 1)
     elif key == "speed":
         settings.set("speed", round(min(MAX_SPEED, max(MIN_SPEED, float(value))), 3))
+    elif key == "always_show":
+        settings.set("always_show", bool(value))
 
 
 dialog = SettingsDialog(
     _("Head tracking"),
     change_setting,
     _(
-        'Say "camera two", "next camera", "faster" or "slower" to change these, '
-        'and "close" to hide this window.'
+        'Say "camera two", "next camera", "faster", "slower", "always show" or '
+        '"don\'t always show" to change these, and "close" to hide this window.'
     ),
     picture=True,
 )
+
+
+def settings_available():
+    """Whether head tracking is installed, so its settings are worth offering."""
+    return all(importlib.util.find_spec(name) for name in ("cv2", "sixdrepnet"))
+
+
+def open_settings():
+    """Open the settings window, as asked from the Settings or the tray menu."""
+    global preview_thread
+    if not dialog.open(setting_controls()):
+        core.speak(_("Sorry, the settings window couldn't open."))
+    elif not tracking_active and not (preview_thread and preview_thread.is_alive()):
+        preview_stop.clear()
+        preview_thread = threading.Thread(target=run_preview, daemon=True)
+        preview_thread.start()
+
+
+def stop_preview():
+    """End the camera picture shown before tracking, freeing the camera."""
+    preview_stop.set()
+    if preview_thread is not None:
+        preview_thread.join(timeout=2.0)
+
+
+def run_preview():
+    """Show what the camera sees in the settings window, before tracking starts.
+
+    That lets the user pick a camera and place it. Cameras plugged in or out
+    meanwhile show up in the window at once. It ends once the window closes or
+    tracking starts, which needs the camera for itself.
+    """
+    try:
+        import cv2
+    except ImportError:
+        logger.warning("Head tracking isn't installed; there's no camera picture.")
+        return
+    listed = cap = camera = picked = None
+    next_look = 0.0
+    misses = dark = 0
+    while dialog.is_open() and not preview_stop.is_set():
+        if time.monotonic() >= next_look:
+            next_look = time.monotonic() + CAMERA_LOOK_INTERVAL
+            found = cameras()
+            if found != listed:
+                if listed is not None:
+                    dialog.update(setting_controls())
+                if not found:
+                    dialog.show_notice(_("No camera found. Connect a camera."))
+                listed = found
+                camera = None
+        if not listed:
+            time.sleep(CAMERA_LOOK_INTERVAL)
+            continue
+        if camera is None or known_cameras()[:1] != picked:
+            picked = known_cameras()[:1]
+            index, chosen = choose_camera()
+            if chosen != camera or cap is None:
+                if cap is not None:
+                    cap.release()
+                cap = open_camera(cv2, index)
+                camera = chosen
+                misses = dark = 0
+        ret, frame = cap.read()
+        if not ret:
+            misses += 1
+            if misses == TROUBLE_FRAMES:
+                report_trouble(
+                    _("The camera stopped sending pictures."),
+                    _("Check that it's connected."),
+                )
+            time.sleep(0.033)
+            continue
+        misses = 0
+        frame = cv2.flip(frame, 1)
+        if is_dark(frame):
+            dark += 1
+            if dark == TROUBLE_FRAMES:
+                report_trouble(
+                    _("The camera only sees darkness."),
+                    _("Open its cover or the laptop lid."),
+                )
+            continue
+        dark = 0
+        picture = preview(cv2, frame)
+        if picture:
+            dialog.show_picture(picture)
+    if cap is not None:
+        cap.release()
 
 
 def new_setup():
@@ -699,6 +823,7 @@ def start_tracking():
         if tracking_thread.is_alive():
             return False, _("Head tracking is still busy. Try again in a moment.")
 
+    stop_preview()
     frozen = False
     stop_event.clear()
     tracking_started.clear()
@@ -758,7 +883,10 @@ def handle(cmd, core):
         success, msg = start_tracking()
         core.speak(msg)
         if success:
-            if first_time_here and dialog.open(setting_controls()):
+            shown = (first_time_here or always_show()) and dialog.open(
+                setting_controls()
+            )
+            if shown and first_time_here:
                 core.speak(_("The settings window shows the camera and speed."))
             listen_for_tracking_commands(core)
         return True
@@ -809,6 +937,7 @@ def listen_for_tracking_commands(core):
         prompt=(
             "click double click right click freeze go nudge up down left "
             "right recalibrate faster slower next camera tracking settings "
+            "always show don't always show "
             "stop tracking close cancel"
         ),
         timeout=10,
@@ -849,6 +978,11 @@ def listen_for_tracking_commands(core):
                 core.speak(_("Settings closed."))
             elif "settings" in words:
                 core.speak(_("The settings window isn't open."))
+            continue
+        if "always show" in cmd_lower:
+            negated = {"don't", "dont", "not", "never"} & set(words)
+            core.speak(set_always_show(not negated))
+            dialog.update(setting_controls())
             continue
         if "tracking settings" in cmd_lower:
             if dialog.open(setting_controls()):

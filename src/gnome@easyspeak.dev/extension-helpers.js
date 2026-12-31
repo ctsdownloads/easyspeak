@@ -129,3 +129,19 @@ export function pickAutostartSource(userText, systemTexts, fallback) {
 export function isPrefsWindow(title, wmClass, extensionName) {
     return wmClass === 'org.gnome.Shell.Extensions' && title === extensionName;
 }
+
+// The plugins' settings windows the daemon offers, read from the text of the
+// settings-pages.json it writes at startup (see core.control): a list of
+// { label, command }. Text that isn't such a list offers none.
+export function settingsPagesFromText(text) {
+    let pages;
+    try {
+        pages = JSON.parse(text);
+    } catch {
+        return [];
+    }
+    if (!Array.isArray(pages))
+        return [];
+    return pages.filter((page) =>
+        typeof page?.label === 'string' && typeof page?.command === 'string');
+}

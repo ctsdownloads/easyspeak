@@ -21,6 +21,9 @@ msgstr "El seguimiento ya está activo"
 msgid "Camera"
 msgstr "Cámara"
 
+msgid "Change this in the Settings anytime"
+msgstr "Puedes cambiarlo en los Ajustes cuando quieras"
+
 msgid "Check that it's connected."
 msgstr "Comprueba que esté conectada."
 
@@ -44,6 +47,9 @@ msgstr ""
 msgid "Head tracking isn't installed."
 msgstr "El seguimiento de la cabeza no está instalado."
 
+msgid "Head tracking settings"
+msgstr "Ajustes del seguimiento de la cabeza"
+
 msgid "Here are the settings."
 msgstr "Aquí están los ajustes."
 
@@ -54,6 +60,9 @@ msgstr ""
 
 msgid "I couldn't open the webcam."
 msgstr "No he podido abrir la webcam."
+
+msgid "No camera found. Connect a camera."
+msgstr "No se ha encontrado ninguna cámara. Conecta una cámara."
 
 msgid "Not tracking"
 msgstr "Seguimiento inactivo"
@@ -68,14 +77,18 @@ msgid "Recalibrating"
 msgstr "Recalibrando"
 
 msgid ""
-"Say \"camera two\", \"next camera\", \"faster\" or \"slower\" to change "
-"these, and \"close\" to hide this window."
+"Say \"camera two\", \"next camera\", \"faster\", \"slower\", \"always "
+"show\" or \"don't always show\" to change these, and \"close\" to hide "
+"this window."
 msgstr ""
-"Di «camera two», «next camera», «faster» o «slower» para cambiarlos, y "
-"«close» para ocultar esta ventana."
+"Di «camera two», «next camera», «faster», «slower», «always show» o "
+"«don't always show» para cambiarlos, y «close» para ocultar esta ventana."
 
 msgid "Settings closed."
 msgstr "Ajustes cerrados."
+
+msgid "Show this window before starting"
+msgstr "Mostrar esta ventana antes de empezar"
 
 msgid "Sorry, head tracking couldn't start."
 msgstr "Lo siento, el seguimiento de la cabeza no ha podido iniciarse."
@@ -117,6 +130,12 @@ msgstr "La ventana de ajustes no está abierta."
 msgid "The settings window shows the camera and speed."
 msgstr "La ventana de ajustes muestra la cámara y la velocidad."
 
+msgid "The window will open each time tracking starts."
+msgstr "La ventana se abrirá cada vez que empiece el seguimiento."
+
+msgid "The window will open only when you ask for it."
+msgstr "La ventana se abrirá solo cuando la pidas."
+
 #, python-brace-format
 msgid "There's no camera {number}."
 msgstr "No hay cámara {number}."
@@ -126,6 +145,11 @@ msgstr "Solo hay una cámara."
 
 msgid "Tracking"
 msgstr "Seguimiento activo"
+
+msgid "always show, don't always show - open the settings window on every start"
+msgstr ""
+"always show, don't always show - abrir la ventana de ajustes en cada "
+"inicio"
 
 msgid "click - left click at cursor"
 msgstr "click - clic izquierdo en el cursor"

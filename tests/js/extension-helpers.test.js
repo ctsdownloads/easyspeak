@@ -14,6 +14,7 @@ import {
     autostartEnabledFromText,
     pickAutostartSource,
     isPrefsWindow,
+    settingsPagesFromText,
 } from '../../src/gnome@easyspeak.dev/extension-helpers.js';
 
 test('clampToWorkArea returns the rectangle unchanged without a work area', () => {
@@ -222,4 +223,19 @@ test("isPrefsWindow ignores another extension's prefs dialog", () => {
 
 test('isPrefsWindow copes with a window that has no title or class yet', () => {
     assert.equal(isPrefsWindow(null, null, 'EasySpeak'), false);
+});
+
+test('settingsPagesFromText lists the settings windows the daemon offers', () => {
+    const page = { label: 'Head tracking settings', command: 'settings headtrack' };
+    assert.deepEqual(settingsPagesFromText(JSON.stringify([page])), [page]);
+});
+
+test('settingsPagesFromText skips entries without a label or command', () => {
+    const text = JSON.stringify([null, { label: 'No command' }, { command: 'settings x' }]);
+    assert.deepEqual(settingsPagesFromText(text), []);
+});
+
+test('settingsPagesFromText offers nothing for text that is no list', () => {
+    assert.deepEqual(settingsPagesFromText('not json'), []);
+    assert.deepEqual(settingsPagesFromText('{"label": "x"}'), []);
 });

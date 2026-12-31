@@ -95,3 +95,16 @@ def test_values_are_kept_verbatim(tmp_path):
 def test_the_default_file_is_the_users_settings_file():
     """Without a path, a section reads the user's settings file."""
     assert Settings("headtrack").file() == settings.settings_file()
+
+
+def test_a_yes_or_no_setting(tmp_path):
+    """Yes or no is read back as it was set; a typo gives the default."""
+    file = tmp_path / "easyspeak.conf"
+    section = Settings("headtrack", file)
+    assert section.get_bool("always_show", default=True) is True
+
+    section.set("always_show", value=False)
+    assert Settings("headtrack", file).get_bool("always_show", default=True) is False
+
+    file.write_text("[headtrack]\nalways_show = sometimes\n")
+    assert Settings("headtrack", file).get_bool("always_show", default=True) is True

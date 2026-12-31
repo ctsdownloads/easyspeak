@@ -72,6 +72,13 @@ class Settings:
         except (TypeError, ValueError):
             return default
 
+    def get_bool(self, key, *, default):
+        """The value of `key` as yes or no, or `default` when it isn't one."""
+        try:
+            return self._load().getboolean(self.section, key, fallback=default)
+        except ValueError:
+            return default
+
     def set(self, key, value):
         """Set `key` to `value` and write the file at once.
 

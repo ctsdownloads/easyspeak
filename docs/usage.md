@@ -168,13 +168,17 @@ Head tracking remembers the camera and cursor speed you choose by voice
 ("next camera", "camera two", "faster", "slower"), in its section of
 `~/.config/easyspeak/easyspeak.conf`. Cameras are recognized by their maker,
 model and serial number, so with several setups, e.g. a laptop on different
-docks, it picks the camera you last used among those connected. Where it
-can't tell, the settings window comes up, also on saying "tracking settings".
-It shows what the camera sees, the part tracking looks at. While it's open,
-the cursor stays put; once it closes, tracking takes the way you look at the
-screen then as straight ahead. If the camera only sees darkness, e.g. behind a
-closed cover or laptop lid, or stops sending pictures, the window comes up to
-say so and what to do.
+docks, it picks the camera you last used among those connected. The
+settings window comes up each time tracking starts, unless you turn "Show
+this window before starting" off, or say "don't always show". It still comes up where
+tracking can't tell which camera to use, on saying "tracking settings", and
+from the head tracking entry in the extension's Settings on GNOME, or in the
+tray menu elsewhere. That entry is there only if head tracking is installed.
+The window shows what the camera sees, the part tracking looks at. While it's
+open, the cursor stays put; once it closes, tracking takes the way you look at
+the screen then as straight ahead. If the camera only sees darkness, e.g.
+behind a closed cover or laptop lid, or stops sending pictures, the window comes
+up to say so and what to do.
 
 | Variable           | Default    | Effect                                    |
 | ------------------ | ---------- | ----------------------------------------- |
