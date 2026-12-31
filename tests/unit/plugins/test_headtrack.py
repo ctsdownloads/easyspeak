@@ -1933,3 +1933,15 @@ def test_trouble_with_the_window_unable_to_open(monkeypatch, window):
     headtrack.report_trouble("Something's wrong.", "Fix it.")
 
     window.show_notice.assert_not_called()
+
+
+def test_the_camera_sends_compressed_pictures():
+    """Uncompressed ones can overwhelm a USB 2 hub and arrive scrambled."""
+    cv2 = Mock()
+
+    cap = headtrack.open_camera(cv2, 4)
+
+    cv2.VideoCapture.assert_called_once_with(4)
+    cv2.VideoWriter_fourcc.assert_called_once_with("M", "J", "P", "G")
+    first = cap.set.call_args_list[0].args
+    assert first == (cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc.return_value)
