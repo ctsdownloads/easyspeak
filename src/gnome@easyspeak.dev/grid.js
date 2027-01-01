@@ -12,6 +12,7 @@ import {
     scrollDirectionDelta,
     gridGeometry,
     dragPath,
+    localToStageCoordinates,
 } from './extension-helpers.js';
 
 // A drag is a journey, not a jump. GTK begins one only after the pointer travels
@@ -49,6 +50,11 @@ export class GridOverlay {
 
     _clampToWorkArea(x, y, w, h) {
         return clampToWorkArea(x, y, w, h, this.workArea);
+    }
+
+    _getStagePoint(x, y) {
+        const monitor = Main.layoutManager.primaryMonitor;
+        return localToStageCoordinates(x, y, monitor);
     }
 
     show() {
@@ -94,19 +100,21 @@ export class GridOverlay {
     }
 
     click(x, y) {
+        const { stageX, stageY } = this._getStagePoint(x, y);
         this.hide();
         const pointer = this._getPointer();
         const t = GLib.get_monotonic_time();
-        pointer.notify_absolute_motion(t, x, y);
+        pointer.notify_absolute_motion(t, stageX, stageY);
         pointer.notify_button(t + 5000, Clutter.BUTTON_PRIMARY, Clutter.ButtonState.PRESSED);
         pointer.notify_button(t + 10000, Clutter.BUTTON_PRIMARY, Clutter.ButtonState.RELEASED);
     }
 
     doubleClick(x, y) {
+        const { stageX, stageY } = this._getStagePoint(x, y);
         this.hide();
         const pointer = this._getPointer();
         const t = GLib.get_monotonic_time();
-        pointer.notify_absolute_motion(t, x, y);
+        pointer.notify_absolute_motion(t, stageX, stageY);
         pointer.notify_button(t + 5000, Clutter.BUTTON_PRIMARY, Clutter.ButtonState.PRESSED);
         pointer.notify_button(t + 10000, Clutter.BUTTON_PRIMARY, Clutter.ButtonState.RELEASED);
         pointer.notify_button(t + 60000, Clutter.BUTTON_PRIMARY, Clutter.ButtonState.PRESSED);
@@ -114,48 +122,52 @@ export class GridOverlay {
     }
 
     rightClick(x, y) {
+        const { stageX, stageY } = this._getStagePoint(x, y);
         this.hide();
         const pointer = this._getPointer();
         const t = GLib.get_monotonic_time();
-        pointer.notify_absolute_motion(t, x, y);
+        pointer.notify_absolute_motion(t, stageX, stageY);
         pointer.notify_button(t + 5000, Clutter.BUTTON_SECONDARY, Clutter.ButtonState.PRESSED);
         pointer.notify_button(t + 10000, Clutter.BUTTON_SECONDARY, Clutter.ButtonState.RELEASED);
     }
 
     middleClick(x, y) {
+        const { stageX, stageY } = this._getStagePoint(x, y);
         this.hide();
         const pointer = this._getPointer();
         const t = GLib.get_monotonic_time();
-        pointer.notify_absolute_motion(t, x, y);
+        pointer.notify_absolute_motion(t, stageX, stageY);
         pointer.notify_button(t + 5000, Clutter.BUTTON_MIDDLE, Clutter.ButtonState.PRESSED);
         pointer.notify_button(t + 10000, Clutter.BUTTON_MIDDLE, Clutter.ButtonState.RELEASED);
     }
 
     moveTo(x, y) {
+        const { stageX, stageY } = this._getStagePoint(x, y);
         const pointer = this._getPointer();
-        pointer.notify_absolute_motion(GLib.get_monotonic_time(), x, y);
+        pointer.notify_absolute_motion(GLib.get_monotonic_time(), stageX, stageY);
     }
 
     startDrag(x, y) {
         // Keep grid visible so user can navigate to end point
         this._cancelDragTimers();
+        const { stageX, stageY } = this._getStagePoint(x, y);
         const pointer = this._getPointer();
-        pointer.notify_absolute_motion(GLib.get_monotonic_time(), x, y);
+        pointer.notify_absolute_motion(GLib.get_monotonic_time(), stageX, stageY);
         pointer.notify_button(GLib.get_monotonic_time(), Clutter.BUTTON_PRIMARY,
             Clutter.ButtonState.PRESSED);
-        // Remembered so the release can travel here from there, rather than
-        // teleporting straight to the drop point.
-        this._dragOrigin = [x, y];
+        // Remembered in stage coordinates so the release can travel here from there
+        this._dragOrigin = [stageX, stageY];
         this._dragging = true;
     }
 
     endDrag(x, y) {
         if (!this._dragging) return;
+        const { stageX, stageY } = this._getStagePoint(x, y);
         this.hide();
         this._cancelDragTimers();
 
-        const [sx, sy] = this._dragOrigin ?? [x, y];
-        const path = dragPath(sx, sy, x, y, DRAG_STEPS);
+        const [sx, sy] = this._dragOrigin ?? [stageX, stageY];
+        const path = dragPath(sx, sy, stageX, stageY, DRAG_STEPS);
         const pointer = this._getPointer();
         let step = 0;
 
@@ -204,10 +216,11 @@ export class GridOverlay {
     }
 
     scroll(x, y, direction, clicks) {
+        const { stageX, stageY } = this._getStagePoint(x, y);
         this.hide();
         const pointer = this._getPointer();
         const t = GLib.get_monotonic_time();
-        pointer.notify_absolute_motion(t, x, y);
+        pointer.notify_absolute_motion(t, stageX, stageY);
 
         const { dx, dy } = scrollDirectionDelta(direction);
 

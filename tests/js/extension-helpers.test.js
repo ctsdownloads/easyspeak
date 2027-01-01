@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+    localToStageCoordinates,
     dragPath,
     clampToWorkArea,
     scrollDirectionDelta,
@@ -16,6 +17,23 @@ import {
     isPrefsWindow,
     settingsPagesFromText,
 } from '../../src/gnome@easyspeak.dev/extension-helpers.js';
+
+test('localToStageCoordinates returns local coordinates unchanged without a monitor', () => {
+    assert.deepEqual(localToStageCoordinates(100, 200, null), { stageX: 100, stageY: 200 });
+    assert.deepEqual(localToStageCoordinates(100, 200, undefined), { stageX: 100, stageY: 200 });
+});
+
+test('localToStageCoordinates translates local coordinates by monitor origin', () => {
+    const laptop = { x: 0, y: 0, width: 1728, height: 1080 };
+    const external = { x: 1728, y: 0, width: 2560, height: 1440 };
+
+    assert.deepEqual(localToStageCoordinates(864, 540, laptop), { stageX: 864, stageY: 540 });
+    assert.deepEqual(localToStageCoordinates(1280, 720, external), { stageX: 3008, stageY: 720 });
+});
+
+test('localToStageCoordinates rounds fractional coordinates and defaults missing offsets', () => {
+    assert.deepEqual(localToStageCoordinates(10.4, 20.6, {}), { stageX: 10, stageY: 21 });
+});
 
 test('clampToWorkArea returns the rectangle unchanged without a work area', () => {
     assert.deepEqual(clampToWorkArea(10, 20, 30, 40, null), [10, 20, 30, 40]);

@@ -4,6 +4,16 @@
 // can be unit-tested with `node --test` outside a running shell (the rest of
 // extension.js can only run inside gnome-shell). Keep this file dependency-free.
 
+// Convert monitor-local coordinates (relative to the monitor's top-left) to
+// Clutter stage coordinates (global across all connected monitors).
+export function localToStageCoordinates(localX, localY, monitor) {
+    if (!monitor) return { stageX: localX, stageY: localY };
+    return {
+        stageX: Math.round((monitor.x ?? 0) + localX),
+        stageY: Math.round((monitor.y ?? 0) + localY),
+    };
+}
+
 // Interpolate the pointer path for a drag, from the press point to the drop
 // point, as `steps` positions ending exactly on the target.
 //
