@@ -730,6 +730,7 @@ class EasySpeak:
         silence_duration=None,
         wake_gated=True,
         language="en",
+        should_continue=None,
     ):
         """Yield transcribed commands for a plugin's modal mode. Plugin-facing.
 
@@ -755,7 +756,9 @@ class EasySpeak:
         than a command. `wake_gated` is False for modes that capture continuous
         speech rather than commands, so `require_wake_word` does not ask for the
         wake word before every dictated sentence. `language` is passed on to
-        [`transcribe`][core.main.EasySpeak.transcribe].
+        [`transcribe`][core.main.EasySpeak.transcribe]. `should_continue`, if
+        given, ends the mode as soon as it returns False, e.g. once a button
+        ended what the mode was for, without waiting for the user to speak.
 
         Yields each recognised command stripped of the wake word and surrounding
         punctuation, in the case Whisper wrote it: dictation inserts it as is,
@@ -781,6 +784,8 @@ class EasySpeak:
                 return
             if action is TrayAction.SPOKE:
                 self._drain_feedback()
+            if should_continue is not None and not should_continue():
+                return
 
             remaining = deadline - time.monotonic()
             if remaining <= 0:
@@ -791,20 +796,28 @@ class EasySpeak:
             if (
                 wake_gated
                 and self.require_wake_word
-                and not self.wait_for_wake(timeout=min(timeout, remaining))
+                and not self.wait_for_wake(
+                    timeout=min(timeout, remaining), should_continue=should_continue
+                )
             ):
                 continue
 
             self.flush_stream()
             # Never wait past the deadline, so the mode ends on time even when the
             # room is quiet enough that every listen runs its full length.
-            first = self.wait_for_speech(timeout=min(timeout, remaining))
+            first = self.wait_for_speech(
+                timeout=min(timeout, remaining), should_continue=should_continue
+            )
             if first is None:
                 continue
 
             rest = self.record_until_silence(
-                max_seconds=max_record_seconds, silence_duration=silence_duration
+                should_continue=should_continue,
+                max_seconds=max_record_seconds,
+                silence_duration=silence_duration,
             )
+            if should_continue is not None and not should_continue():
+                return
             text = self.transcribe(first + rest, prompt=prompt, language=language)
             if not text:
                 # Noise, or an echo of our own prompt. Not a command, so the
@@ -840,14 +853,18 @@ class EasySpeak:
 
     # --- Main loop ---
 
-    def wait_for_wake(self, timeout):
+    def wait_for_wake(self, timeout, should_continue=None):
         """Block until the wake word is heard, then chime. False on timeout.
 
         The same detector, cooldown and chime the main loop uses, so a mode that
         asks for the wake word behaves exactly like the wake-word loop does.
+        `should_continue` returns False early once it goes False, as in
+        [`wait_for_speech`][core.main.EasySpeak.wait_for_speech].
         """
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
+            if should_continue is not None and not should_continue():
+                return False
             pcm = self.stream.read(1280, exception_on_overflow=False)
             score = self.wakeword.predict(pcm)
             if score <= WAKE_THRESHOLD:
