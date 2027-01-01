@@ -66,6 +66,7 @@ Requires a webcam and additional dependencies — see [Installation](installatio
 | recalibrate | Reset center position |
 | faster / slower | Change cursor speed; "much faster" / "much slower" for bigger steps |
 | next camera, camera two | Switch to another camera |
+| show trail / hide trail | Mark where the cursor moves with dots that fade, on GNOME |
 | tracking settings | Show the settings window |
 | close, done, start tracking | Close the settings window, so the cursor follows |
 | nudge up/down/left/right | Fine tune when frozen |

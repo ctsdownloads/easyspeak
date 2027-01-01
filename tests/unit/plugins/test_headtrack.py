@@ -1287,6 +1287,9 @@ def test_settings_replies_cannot_re_trigger_themselves(
     mock_dbus.assert_not_called()
 
 
+trail_calls = []
+
+
 def track(
     predictions, screen, monkeypatch, cameras_seen=None, cv2=None, meanwhile=None
 ):
@@ -1326,7 +1329,11 @@ def track(
     cv2.VideoCapture.side_effect = capture
     moves = []
     monkeypatch.setattr(headtrack, "get_screen_size", lambda: screen)
-    monkeypatch.setattr(headtrack, "dbus_call", lambda *call: moves.append(call))
+    monkeypatch.setattr(
+        headtrack,
+        "dbus_call",
+        lambda *call: (moves if call[0] == "MoveTo" else trail_calls).append(call),
+    )
     headtrack.tracking_active = True
     headtrack.stop_event.clear()
     modules = {"cv2": cv2, "sixdrepnet": Mock(SixDRepNet=Mock(return_value=model))}
@@ -1379,7 +1386,7 @@ def test_the_settings_window_shows_what_is_in_effect(two_cameras):
     headtrack.switch_camera(2)
     headtrack.settings.set("speed", 1.5)
 
-    camera, speed, always = headtrack.setting_controls()
+    camera, speed, _trail, always = headtrack.setting_controls()
 
     assert camera["options"] == ["1. Integrated Camera", "2. Logitech BRIO"]
     assert camera["value"] == 1
@@ -1402,7 +1409,7 @@ def test_the_settings_window_without_a_camera(tmp_path, monkeypatch):
 
     keys = [control["key"] for control in headtrack.setting_controls()]
 
-    assert keys == ["speed", "always_show"]
+    assert keys == ["speed", "trail", "always_show"]
 
 
 def test_changes_made_in_the_settings_window_are_kept(two_cameras):
@@ -2008,3 +2015,59 @@ def test_quitting_through_another_plugin_ends_tracking(
 
     assert headtrack.tracking_active is False
     mock_core.speak.assert_not_called()
+
+
+@pytest.fixture
+def no_trail_calls():
+    trail_calls.clear()
+    return trail_calls
+
+
+def test_the_cursor_leaves_a_trail_while_tracking(no_trail_calls, monkeypatch):
+    """It shows how the head moves the cursor, which is hard to see otherwise."""
+    track(TURN_RIGHT, (1920, 1080), monkeypatch)
+
+    assert no_trail_calls == [("ShowTrail",), ("HideTrail",)]
+
+
+def test_the_trail_can_be_turned_off(no_trail_calls, monkeypatch):
+    headtrack.settings.set("trail", value=False)
+
+    track(TURN_RIGHT, (1920, 1080), monkeypatch)
+
+    assert no_trail_calls == [("HideTrail",)]
+
+
+@pytest.mark.parametrize(
+    ("command", "shown"),
+    [("show trail", True), ("hide trail", False), ("no trail", False)],
+)
+@patch.object(headtrack, "get_screen_size", return_value=(1920, 1080))
+def test_the_trail_is_set_by_voice(
+    mock_screen, command, shown, window, mock_core_factory, monkeypatch
+):
+    calls = []
+    monkeypatch.setattr(headtrack, "dbus_call", lambda *call: calls.append(call))
+    mock_core = mock_core_factory(transcribe_values=[command, "stop tracking"])
+    headtrack.tracking_active = True
+
+    headtrack.listen_for_tracking_commands(mock_core)
+
+    assert headtrack.trail() is shown
+    assert calls == [("ShowTrail" if shown else "HideTrail",)]
+    window.update.assert_called_once()
+    reply = mock_core.speak.call_args_list[0].args[0]
+    assert "trail" not in reply.lower()
+
+
+def test_the_trail_is_set_in_the_window(monkeypatch):
+    calls = []
+    monkeypatch.setattr(headtrack, "dbus_call", lambda *call: calls.append(call))
+
+    headtrack.change_setting("trail", value=False)
+    assert headtrack.trail() is False
+    assert calls == []
+
+    headtrack.tracking_active = True
+    headtrack.change_setting("trail", value=True)
+    assert calls == [("ShowTrail",)]

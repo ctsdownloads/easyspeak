@@ -91,6 +91,9 @@ msgstr "Réglages fermés. Le curseur suit votre tête."
 msgid "Show this window before starting"
 msgstr "Afficher cette fenêtre avant de commencer"
 
+msgid "Show where the cursor moves"
+msgstr "Montrer où va le curseur"
+
 msgid "Sorry, head tracking couldn't start."
 msgstr "Désolé, le suivi de la tête n'a pas pu démarrer."
 
@@ -130,6 +133,12 @@ msgstr "La caméra ne voit que du noir."
 
 msgid "The camera stopped sending pictures."
 msgstr "La caméra n'envoie plus d'images."
+
+msgid "The cursor leaves a track."
+msgstr "Le curseur laisse une trace."
+
+msgid "The cursor leaves no track."
+msgstr "Le curseur ne laisse pas de trace."
 
 msgid "The settings window isn't open."
 msgstr "La fenêtre des réglages n'est pas ouverte."
@@ -184,6 +193,9 @@ msgstr "recalibrate - recalibrer le centre"
 
 msgid "right click - right click"
 msgstr "right click - clic droit"
+
+msgid "show trail, hide trail - mark where the cursor moves"
+msgstr "show trail, hide trail - montrer où va le curseur"
 
 msgid "start tracking, head tracking - begin head tracking"
 msgstr "start tracking, head tracking - démarrer le suivi de la tête"

@@ -1,12 +1,13 @@
 // Thin entrypoint: the Extension subclass, enable()/disable(), and the D-Bus
 // interface + handler wiring. Every feature primitive lives in its own module
-// (grid, windows, screenshot, indicator); this file only owns their lifecycle
+// (grid, trail, windows, screenshot, indicator); this file only owns their lifecycle
 // and routes D-Bus calls to them. Keep it generic, see issue #75.
 
 import Gio from 'gi://Gio';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 import { GridOverlay } from './grid.js';
+import { CursorTrail } from './trail.js';
 import { WindowManager } from './windows.js';
 import { ScreenshotManager } from './screenshot.js';
 import { TrayIndicator, EasySpeakQuickSettings } from './indicator.js';
@@ -64,6 +65,10 @@ const DBUS_INTERFACE = `
       <arg type="i" direction="in" name="clicks"/>
     </method>
 
+    <!-- Cursor trail -->
+    <method name="ShowTrail"/>
+    <method name="HideTrail"/>
+
     <!-- Screenshot for OCR -->
     <method name="TakeScreenshot">
       <arg type="s" direction="out" name="path"/>
@@ -117,6 +122,7 @@ const DBUS_INTERFACE = `
 export default class EasySpeakGridExtension extends Extension {
     enable() {
         this._grid = new GridOverlay();
+        this._trail = new CursorTrail();
         this._winMgr = new WindowManager();
         this._screenMgr = new ScreenshotManager();
         this._tray = new TrayIndicator(() => this._showPreferences());
@@ -176,6 +182,10 @@ export default class EasySpeakGridExtension extends Extension {
             StartDrag: (x, y) => this._grid.startDrag(x, y),
             EndDrag: (x, y) => this._grid.endDrag(x, y),
             Scroll: (x, y, direction, clicks) => this._grid.scroll(x, y, direction, clicks),
+
+            // Cursor trail
+            ShowTrail: () => this._trail.show(),
+            HideTrail: () => this._trail.hide(),
 
             // Screenshot
             TakeScreenshot: () => this._screenMgr.takeScreenshotSync(),
@@ -251,6 +261,10 @@ export default class EasySpeakGridExtension extends Extension {
             this._grid.abortDrag();
             this._grid.hide();
             this._grid = null;
+        }
+        if (this._trail) {
+            this._trail.hide();
+            this._trail = null;
         }
         if (this._dbus) {
             this._dbus.unexport();

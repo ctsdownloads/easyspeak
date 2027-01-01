@@ -18,6 +18,7 @@ has easyspeak/gnome/extension-helpers.js
 has easyspeak/gnome/grid.js
 has easyspeak/gnome/windows.js
 has easyspeak/gnome/screenshot.js
+has easyspeak/gnome/trail.js
 has easyspeak/gnome/indicator.js
 has easyspeak/gnome/prefs.js
 has easyspeak/gnome/metadata.json

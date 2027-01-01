@@ -41,6 +41,7 @@ EXTENSION_ASSETS = (
     "grid.js",
     "windows.js",
     "screenshot.js",
+    "trail.js",
     "indicator.js",
     "prefs.js",
     "metadata.json",
