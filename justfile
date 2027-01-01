@@ -3,6 +3,9 @@
 
 set ignore-comments := true
 
+# The distro releases `just check-installs` installs the packages in, as CI does
+install_images := "debian:12 debian:13 ubuntu:22.04 ubuntu:24.04 ubuntu:26.04 fedora:43 fedora:44 fedora:45"
+
 # Show this usage screen (default)
 @help:
     just --list --unsorted
@@ -183,6 +186,11 @@ check-stt-packages: (package-stt)
 [group('release')]
 check-headtrack-package: (package-app)
     bash tests/packaging/test_headtrack.sh
+
+# Install all packages in a fresh container of each distro, check they work and remove cleanly
+[group('release')]
+check-installs *images=install_images: (package-distro)
+    bash tests/packaging/test_install.sh {{ images }}
 
 # Build the app and every pack once each (just dedupes), check them all
 [group('release')]

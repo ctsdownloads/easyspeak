@@ -1,0 +1,83 @@
+name: Packages
+
+on:
+  pull_request:
+    branches:
+    - main
+    paths:
+    - .github/workflows/packages.yml
+    - packaging/**
+    - pins.toml
+    - pyproject.toml
+    - src/data/**
+    - tests/packaging/**
+    - uv.lock
+  push:
+    branches:
+    - main
+    paths:
+    - .github/workflows/packages.yml
+    - packaging/**
+    - pins.toml
+    - pyproject.toml
+    - src/data/**
+    - tests/packaging/**
+    - uv.lock
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v6
+    - name: Make room for the packages
+      run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+    - uses: actions/cache@v4
+      id: packs
+      with:
+        path: |
+          dist/easyspeak-lang-*
+          dist/easyspeak-stt-*
+        key: packs-${{ hashFiles('pins.toml', 'packaging/build-packs-in-docker.sh', 'packaging/stage-lang.sh', 'packaging/stage-stt.sh', 'packaging/nfpm-lang-*.yaml', 'packaging/nfpm-stt-*.yaml', 'packaging/copyright-stt-*', 'LICENSES/**') }}
+    - name: Build the language and speech model packs
+      if: steps.packs.outputs.cache-hit != 'true'
+      run: |
+        bash packaging/build-packs-in-docker.sh lang
+        bash packaging/build-packs-in-docker.sh stt
+    - name: Build the app and head tracking packages
+      run: bash packaging/build-in-docker.sh
+    - uses: actions/upload-artifact@v4
+      with:
+        name: deb
+        path: dist/*.deb
+        retention-days: 1
+        compression-level: 0
+    - uses: actions/upload-artifact@v4
+      with:
+        name: rpm
+        path: dist/*.rpm
+        retention-days: 1
+        compression-level: 0
+
+  install:
+    needs: build
+    name: install (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        image:
+        - debian:12
+        - debian:13
+        - ubuntu:22.04
+        - ubuntu:24.04
+        - ubuntu:26.04
+        - fedora:43
+        - fedora:44
+        - fedora:45
+      fail-fast: false
+    steps:
+    - uses: actions/checkout@v6
+    - uses: actions/download-artifact@v4
+      with:
+        name: ${{ startsWith(matrix.image, 'fedora') && 'rpm' || 'deb' }}
+        path: dist
+    - run: bash tests/packaging/test_install.sh ${{ matrix.image }}
