@@ -2080,3 +2080,16 @@ def test_the_trail_is_set_in_the_window(monkeypatch):
     headtrack.tracking_active = True
     headtrack.change_setting("trail", value=True)
     assert calls == [("ShowTrail",)]
+
+
+@pytest.mark.parametrize(("tracking", "hidden"), [(True, True), (False, False)])
+def test_exiting_while_tracking_hides_the_trail(tracking, hidden, monkeypatch):
+    calls = []
+    monkeypatch.setattr(headtrack, "dbus_call", lambda *call: calls.append(call))
+    monkeypatch.setattr(headtrack, "stop_event", headtrack.threading.Event())
+    headtrack.tracking_active = tracking
+
+    headtrack.cleanup()
+
+    assert calls == ([("HideTrail",)] if hidden else [])
+    assert headtrack.stop_event.is_set() is hidden
