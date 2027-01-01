@@ -119,6 +119,9 @@ msgstr "Kamera wird gestartet …"
 msgid "Starting head tracking."
 msgstr "Kopfbewegungsverfolgung wird gestartet."
 
+msgid "Starting head tracking…"
+msgstr "Kopfbewegungsverfolgung wird gestartet …"
+
 msgid "Stopped"
 msgstr "Gestoppt"
 

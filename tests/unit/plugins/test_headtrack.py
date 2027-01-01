@@ -1,7 +1,10 @@
 """Tests for the headtrack plugin module."""
 
 import importlib
+import os
 import shutil
+import subprocess
+import sys
 import time
 from unittest.mock import Mock, call, patch
 
@@ -22,6 +25,13 @@ def no_cameras(tmp_path, monkeypatch):
 
 
 REAL_MONITORS = headtrack.monitors
+REAL_DBUS_CALL = headtrack.dbus_call
+
+
+@pytest.fixture(autouse=True)
+def no_desktop_calls(monkeypatch):
+    """Keep tests from moving the real cursor or showing popups on the desktop."""
+    monkeypatch.setattr(headtrack, "dbus_call", Mock(return_value=True))
 
 
 @pytest.fixture(autouse=True)
@@ -71,11 +81,53 @@ def reset_headtrack_state():
         time.sleep(0.1)  # Give thread time to stop
 
 
-def test_setup(mock_core):
-    """When setup is called with a core object then it stores the reference."""
+@pytest.mark.parametrize(
+    ("available", "tracked", "warms_up"),
+    [(True, True, True), (True, False, False), (False, True, False)],
+)
+def test_setup(mock_core, monkeypatch, available, tracked, warms_up):
+    """It stores the core, and warms tracking up where it works and was used."""
+    monkeypatch.setattr(headtrack, "settings_available", lambda: available)
+    monkeypatch.setattr(headtrack, "known_cameras", lambda: ["cam"] if tracked else [])
+    thread = Mock()
+    threads = Mock(return_value=thread)
+    monkeypatch.setattr(headtrack.threading, "Thread", threads)
+
     headtrack.setup(mock_core)
 
     assert headtrack.core is mock_core
+    assert thread.start.called is warms_up
+    if warms_up:
+        threads.assert_called_once_with(target=headtrack.warm_up, daemon=True)
+
+
+@pytest.mark.parametrize("has_model", [True, False])
+def test_warm_up_reads_the_libraries_and_the_model(tmp_path, has_model):
+    """The helper runs in a Python of its own, which finds the libraries."""
+    for library in ("cv2", "sixdrepnet"):
+        (tmp_path / f"{library}.py").write_text("")
+    model = tmp_path / "model.pth"
+    model.write_bytes(b"weights")
+
+    subprocess.run(
+        [sys.executable, "-c", headtrack.WARM_UP, str(model) if has_model else ""],
+        env={**os.environ, "PYTHONPATH": str(tmp_path)},
+        check=True,
+    )
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [subprocess.CalledProcessError(1, "python"), OSError("no python")],
+)
+def test_warm_up_leaves_failures_for_tracking_to_report(monkeypatch, failure):
+    """A library that fails to load is reported when tracking starts."""
+    run = Mock(side_effect=failure)
+    monkeypatch.setattr(headtrack.subprocess, "run", run)
+
+    headtrack.warm_up()
+
+    assert run.call_args.args[0][:2] == [sys.executable, "-c"]
 
 
 @patch("subprocess.run", return_value=Mock(returncode=0, stdout="", stderr=""))
@@ -106,7 +158,7 @@ def test_dbus_call(mock_host_run, method, args, expected_returncode, expected_re
     """When dbus_call is invoked then it constructs gdbus command and returns success status."""
     mock_host_run.return_value = Mock(returncode=expected_returncode)
 
-    result = headtrack.dbus_call(method, *args)
+    result = REAL_DBUS_CALL(method, *args)
 
     assert result == expected_result
     call_args = mock_host_run.call_args.args[0]
@@ -412,6 +464,58 @@ def test_handle_announces_the_start_then_the_outcome(
         result,
     ]
     assert mock_listen.called is listens
+
+
+@pytest.mark.parametrize("fails", [False, True])
+@patch.object(headtrack, "listen_for_tracking_commands")
+def test_a_popup_shows_while_tracking_starts(
+    mock_listen, mock_core, monkeypatch, fails
+):
+    """Loading the libraries and the model may take a while, so it shows.
+
+    Tracking that fails to start, with an error even, takes the popup away too.
+    """
+    monkeypatch.setattr(headtrack, "tracking_active", False)
+    calls = headtrack.dbus_call
+
+    def start():
+        assert calls.call_args_list == [
+            call("ShowMessage", "camera-web-symbolic", "Starting head tracking…")
+        ]
+        if fails:
+            raise RuntimeError("no camera")
+        return True, "Tracking"
+
+    monkeypatch.setattr(headtrack, "start_tracking", start)
+
+    if fails:
+        with pytest.raises(RuntimeError):
+            headtrack.handle("start tracking", mock_core)
+    else:
+        headtrack.handle("start tracking", mock_core)
+
+    assert calls.call_args_list[-1] == call("HideMessage")
+
+
+@patch.object(headtrack, "listen_for_tracking_commands")
+@patch.object(headtrack, "start_tracking", return_value=(True, "Tracking"))
+def test_the_popup_stays_until_the_settings_window_shows(
+    mock_start, mock_listen, mock_core, monkeypatch
+):
+    """The window takes a moment to open too, which the popup bridges."""
+    monkeypatch.setattr(headtrack, "tracking_active", False)
+    monkeypatch.setattr(headtrack, "new_setup", lambda: True)
+    calls = headtrack.dbus_call
+
+    def show_settings():
+        assert call("HideMessage") not in calls.call_args_list
+        return True
+
+    monkeypatch.setattr(headtrack, "show_settings", show_settings)
+
+    headtrack.handle("start tracking", mock_core)
+
+    assert calls.call_args_list[-1] == call("HideMessage")
 
 
 @patch.object(headtrack, "start_tracking", return_value=(False, "Already tracking"))

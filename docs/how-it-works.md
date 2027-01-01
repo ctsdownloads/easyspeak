@@ -42,8 +42,10 @@ easyspeak/
 │   │   ├── grid.js            # Numbered grid overlay + pointer injection primitive
 │   │   ├── indicator.js       # Panel indicator + Quick Settings toggle widgets
 │   │   ├── metadata.json      # Extension metadata
+│   │   ├── popup.js           # Message popup primitive, like GNOME's volume popup
 │   │   ├── prefs.js           # Extension Settings dialog (autostart, Quick Settings)
 │   │   ├── screenshot.js      # Screen capture primitive (Wayland framebuffer grab)
+│   │   ├── trail.js           # Cursor trail primitive (fading dots)
 │   │   └── windows.js         # Window/workspace operations on the focused window
 │   └── plugins/               # one package each: __init__.py + locale/<lang>/LC_MESSAGES/<name>.po
 │       ├── __init__.py
@@ -80,8 +82,10 @@ Files copied:
 ├── grid.js
 ├── indicator.js
 ├── metadata.json
+├── popup.js
 ├── prefs.js
 ├── screenshot.js
+├── trail.js
 └── windows.js
 ```
 
