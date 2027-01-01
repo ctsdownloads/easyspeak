@@ -3,10 +3,12 @@
 Uses a 6D rotation representation for smooth head pose estimation.
 """
 
+import ast
 import atexit
 import contextlib
 import fcntl
 import importlib.util
+import json
 import logging
 import math
 import os
@@ -65,6 +67,10 @@ cursor_x = 960
 cursor_y = 540
 frozen = False
 NUDGE_AMOUNT = 15
+# Seconds between readings of the screen layout, for screens plugged in or out.
+LAYOUT_REFRESH = 5
+# Until a move fails: an extension updated since login still runs its old version.
+pointer_spans_screens = True
 
 VIDEO_DEVICES = Path("/sys/class/video4linux")
 DEVICE_FILES = Path("/dev")
@@ -587,6 +593,99 @@ def dbus_call(method, *args):
     return result.returncode == 0
 
 
+class Desktop:
+    """The screens the cursor moves across, as the desktop lays them out.
+
+    `screens` holds `(x, y, width, height)` for each, and the cursor moves with
+    the extension's `method`: `MovePointer` over them all, or `MoveTo` on the
+    primary screen alone, which counts from that screen's own top left corner.
+    The desktop spans the area around all screens, which may have corners on no
+    screen, as beside a smaller screen next to a taller.
+    """
+
+    def __init__(self, screens, method):
+        """Lay out `screens`, moving the cursor over them with `method`."""
+        self.screens = screens
+        self.method = method
+        self.left = min(x for x, _, _, _ in screens)
+        self.top = min(y for _, y, _, _ in screens)
+        self.width = max(x + w for x, _, w, _ in screens) - self.left
+        self.height = max(y + h for _, y, _, h in screens) - self.top
+
+    def nearest(self, x, y, margin=5):
+        """The point nearest to `(x, y)` on a screen, `margin` inside its edges."""
+        points = [
+            (
+                max(sx + margin, min(sx + w - margin, x)),
+                max(sy + margin, min(sy + h - margin, y)),
+            )
+            for sx, sy, w, h in self.screens
+        ]
+        return min(points, key=lambda p: (p[0] - x) ** 2 + (p[1] - y) ** 2)
+
+    def move(self, x, y):
+        """Move the cursor to `(x, y)`, or the nearest point on a screen.
+
+        An extension that can't move it over all screens leaves it to the
+        primary screen from then on.
+        """
+        global pointer_spans_screens
+
+        nearest_x, nearest_y = self.nearest(x, y)
+        if self.method == "MoveTo":
+            left, top, _, _ = self.screens[0]
+            moved = dbus_call("MoveTo", int(nearest_x - left), int(nearest_y - top))
+        else:
+            moved = dbus_call("MovePointer", int(nearest_x), int(nearest_y))
+        if moved or self.method == "MoveTo":
+            return nearest_x, nearest_y
+        logger.warning("The extension can't move the cursor across screens yet")
+        pointer_spans_screens = False
+        primary = desktop()
+        self.__init__(primary.screens, primary.method)
+        return self.move(x, y)
+
+
+def monitors():
+    """Each screen's `(x, y, width, height)` on the desktop, or None if unknown.
+
+    The primary screen comes first.
+
+    An extension loaded before `GetMonitors` existed doesn't tell.
+    """
+    result = host_run(
+        [
+            "gdbus",
+            "call",
+            "--session",
+            "--dest",
+            "org.gnome.Shell",
+            "--object-path",
+            "/org/easyspeak/Desktop",
+            "--method",
+            "org.easyspeak.Desktop.GetMonitors",
+        ]
+    )
+    if result.returncode != 0:
+        return None
+    try:
+        screens = json.loads(ast.literal_eval(result.stdout.strip())[0])
+        screens.sort(key=lambda s: not s["primary"])
+        return [(s["x"], s["y"], s["width"], s["height"]) for s in screens] or None
+    except (ValueError, SyntaxError, TypeError, KeyError, IndexError):
+        return None
+
+
+def desktop():
+    """All screens as one area, or the primary alone if the extension can't do that."""
+    screens = monitors()
+    if screens and pointer_spans_screens:
+        return Desktop(screens, "MovePointer")
+    if screens:
+        return Desktop(screens[:1], "MoveTo")
+    return Desktop([(0, 0, *get_screen_size())], "MoveTo")
+
+
 def get_screen_size():
     """Get screen size from GNOME Shell extension."""
     result = host_run(
@@ -671,8 +770,9 @@ def run_tracking():
         give_up(_("Sorry, head tracking couldn't start."))
         return
 
-    SCREEN_W, SCREEN_H = get_screen_size()
-    logger.debug("Screen: %sx%s", SCREEN_W, SCREEN_H)
+    area = desktop()
+    area_read = time.monotonic()
+    logger.debug("Screens: %s", area.screens)
 
     index, camera = choose_camera()
     cap = open_camera(cv2, index)
@@ -711,8 +811,9 @@ def run_tracking():
     DEAD_ZONE = 3.0  # Degrees - ignore small movements
 
     # Initialize cursor position
-    cursor_x = SCREEN_W // 2
-    cursor_y = SCREEN_H // 2
+    cursor_x, cursor_y = area.nearest(
+        area.left + area.width // 2, area.top + area.height // 2
+    )
 
     logger.info("Head tracking started. Look at center of screen...")
     logger.info("Say 'recalibrate' to reset center, 'stop tracking' to end")
@@ -725,6 +826,8 @@ def run_tracking():
     start_over = False
 
     while tracking_active and not stop_event.is_set():
+        if time.monotonic() - area_read > LAYOUT_REFRESH:
+            area, area_read = desktop(), time.monotonic()
         if camera and known_cameras()[:1] != [camera]:
             index, chosen = choose_camera()
             if chosen != camera:
@@ -861,21 +964,21 @@ def run_tracking():
             offset_pitch = sign * (abs(offset_pitch) ** EXPO)
 
         gain = speed()
-        target_x = SCREEN_W / 2 * (1 + offset_yaw * GAIN_X * gain)
-        target_y = SCREEN_H / 2 * (1 + offset_pitch * GAIN_Y * gain)
+        target_x = area.left + area.width / 2 * (1 + offset_yaw * GAIN_X * gain)
+        target_y = area.top + area.height / 2 * (1 + offset_pitch * GAIN_Y * gain)
 
         # Clamped before dampening, which reads the distance to each edge.
-        target_x = max(0, min(SCREEN_W - 1, target_x))
-        target_y = max(0, min(SCREEN_H - 1, target_y))
+        target_x = max(area.left, min(area.left + area.width - 1, target_x))
+        target_y = max(area.top, min(area.top + area.height - 1, target_y))
 
         # Edge dampening - slow down as we approach edges/corners
         EDGE_MARGIN = 150  # Pixels from edge where dampening kicks in
         MIN_DAMP = 0.3  # Minimum speed at very edge (0.3 = 30% speed)
 
-        dist_left = target_x
-        dist_right = SCREEN_W - 1 - target_x
-        dist_top = target_y
-        dist_bottom = SCREEN_H - 1 - target_y
+        dist_left = target_x - area.left
+        dist_right = area.left + area.width - 1 - target_x
+        dist_top = target_y - area.top
+        dist_bottom = area.top + area.height - 1 - target_y
 
         closest_x = min(dist_left, dist_right)
         closest_y = min(dist_top, dist_bottom)
@@ -900,10 +1003,7 @@ def run_tracking():
             cursor_x = target_x_damped
             cursor_y = target_y_damped
 
-            cursor_x = max(5, min(SCREEN_W - 5, cursor_x))
-            cursor_y = max(5, min(SCREEN_H - 5, cursor_y))
-
-            dbus_call("MoveTo", int(cursor_x), int(cursor_y))
+            cursor_x, cursor_y = area.move(cursor_x, cursor_y)
 
         time.sleep(0.033)  # ~30fps
 
@@ -922,6 +1022,7 @@ def start_tracking():
     timeout, must finish first: started anew, it would report into this attempt.
     """
     global tracking_active, tracking_thread, stop_event, frozen, start_failure
+    global pointer_spans_screens
 
     if tracking_active:
         return False, _("Already tracking")
@@ -933,6 +1034,7 @@ def start_tracking():
     stop_preview()
     frozen = False
     stop_event.clear()
+    pointer_spans_screens = True
     tracking_started.clear()
     start_failure = None
     tracking_active = True
@@ -1064,7 +1166,7 @@ def listen_for_tracking_commands(core):
     """
     global tracking_active, cursor_x, cursor_y, frozen
 
-    SCREEN_W, SCREEN_H = get_screen_size()
+    area = desktop()
 
     logger.info("Tracking mode: freeze, nudge, click, or stop tracking")
 
@@ -1173,14 +1275,14 @@ def listen_for_tracking_commands(core):
             w in cmd_lower for w in ["nudge", "move", "up", "down", "left", "right"]
         ):
             if any(w in cmd_lower for w in ["up", "north"]):
-                cursor_y = max(0, cursor_y - NUDGE_AMOUNT)
+                cursor_y -= NUDGE_AMOUNT
             if any(w in cmd_lower for w in ["down", "south"]):
-                cursor_y = min(SCREEN_H - 1, cursor_y + NUDGE_AMOUNT)
+                cursor_y += NUDGE_AMOUNT
             if any(w in cmd_lower for w in ["left", "west"]):
-                cursor_x = max(0, cursor_x - NUDGE_AMOUNT)
+                cursor_x -= NUDGE_AMOUNT
             if any(w in cmd_lower for w in ["right", "east", "write"]):
-                cursor_x = min(SCREEN_W - 1, cursor_x + NUDGE_AMOUNT)
-            dbus_call("MoveTo", int(cursor_x), int(cursor_y))
+                cursor_x += NUDGE_AMOUNT
+            cursor_x, cursor_y = area.move(cursor_x, cursor_y)
             continue
 
         # Recalibrate

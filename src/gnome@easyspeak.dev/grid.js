@@ -166,6 +166,11 @@ export class GridOverlay {
         pointer.notify_absolute_motion(GLib.get_monotonic_time(), stageX, stageY);
     }
 
+    movePointer(x, y) {
+        // Anywhere on the desktop, in the coordinates getMonitors() reports.
+        this._getPointer().notify_absolute_motion(GLib.get_monotonic_time(), x, y);
+    }
+
     startDrag(x, y) {
         // Keep grid visible so user can navigate to end point
         this._cancelDragTimers();

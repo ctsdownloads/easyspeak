@@ -55,6 +55,10 @@ const DBUS_INTERFACE = `
       <arg type="i" direction="in" name="x"/>
       <arg type="i" direction="in" name="y"/>
     </method>
+    <method name="MovePointer">
+      <arg type="i" direction="in" name="x"/>
+      <arg type="i" direction="in" name="y"/>
+    </method>
     <method name="StartDrag">
       <arg type="i" direction="in" name="x"/>
       <arg type="i" direction="in" name="y"/>
@@ -188,6 +192,7 @@ export default class EasySpeakGridExtension extends Extension {
             RightClick: (x, y) => this._grid.rightClick(x, y),
             MiddleClick: (x, y) => this._grid.middleClick(x, y),
             MoveTo: (x, y) => this._grid.moveTo(x, y),
+            MovePointer: (x, y) => this._grid.movePointer(x, y),
             StartDrag: (x, y) => this._grid.startDrag(x, y),
             EndDrag: (x, y) => this._grid.endDrag(x, y),
             Scroll: (x, y, direction, clicks) => this._grid.scroll(x, y, direction, clicks),
