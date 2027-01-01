@@ -141,6 +141,9 @@ msgstr "Die Kamera sieht nur Dunkelheit."
 msgid "The camera stopped sending pictures."
 msgstr "Die Kamera liefert keine Bilder mehr."
 
+msgid "The camera's pictures arrive damaged."
+msgstr "Die Bilder der Kamera kommen beschädigt an."
+
 msgid "The cursor leaves a track."
 msgstr "Der Mauszeiger hinterlässt eine Spur."
 
@@ -168,6 +171,9 @@ msgstr "Es gibt nur eine Kamera."
 
 msgid "Tracking"
 msgstr "Verfolgung läuft"
+
+msgid "Try another cable or USB port."
+msgstr "Versuche es mit einem anderen Kabel oder USB-Anschluss."
 
 msgid "always show, don't always show - open the settings window on every start"
 msgstr ""

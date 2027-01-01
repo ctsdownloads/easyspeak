@@ -137,6 +137,9 @@ msgstr "La caméra ne voit que du noir."
 msgid "The camera stopped sending pictures."
 msgstr "La caméra n'envoie plus d'images."
 
+msgid "The camera's pictures arrive damaged."
+msgstr "Les images de la caméra arrivent abîmées."
+
 msgid "The cursor leaves a track."
 msgstr "Le curseur laisse une trace."
 
@@ -164,6 +167,9 @@ msgstr "Il n'y a qu'une caméra."
 
 msgid "Tracking"
 msgstr "Suivi actif"
+
+msgid "Try another cable or USB port."
+msgstr "Essayez un autre câble ou un autre port USB."
 
 msgid "always show, don't always show - open the settings window on every start"
 msgstr ""

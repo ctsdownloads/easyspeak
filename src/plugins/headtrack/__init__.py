@@ -451,6 +451,10 @@ def run_preview():
             time.sleep(0.033)
             continue
         misses = 0
+        if frame is None:
+            dark = 0
+            report_damage(cap)
+            continue
         frame = cv2.flip(frame, 1)
         if is_dark(frame):
             dark += 1
@@ -484,14 +488,123 @@ def open_camera(cv2, index):
 
     The pictures come compressed: uncompressed ones take most of what a USB 2
     hub can carry, e.g. one in a monitor, and arrive scrambled when it falls
-    short, while a damaged compressed one is left out.
+    short.
     """
     cap = cv2.VideoCapture(index)
-    cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
+    mjpg = cv2.VideoWriter_fourcc(*"MJPG")
+    cap.set(cv2.CAP_PROP_FOURCC, mjpg)
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
     cap.set(cv2.CAP_PROP_FPS, 30)
-    return cap
+    return Camera(cv2, cap, compressed=cap.get(cv2.CAP_PROP_FOURCC) == mjpg)
+
+
+# A JPEG image's restart markers, which count from 0 to 7 over and over.
+RESTART_MARKER = re.compile(rb"\xff[\xd0-\xd7]")
+
+
+def scan_start(data):
+    """Where the picture itself starts in the JPEG image `data`; None if it's missing.
+
+    It follows the header, whose parts each say how long they are, as they may
+    hold any bytes, also ones that look like restart markers.
+    """
+    at = 2
+    while data[at : at + 1] == b"\xff":
+        marker = data[at + 1 : at + 2]
+        if marker == b"\xff":
+            at += 1
+            continue
+        length = int.from_bytes(data[at + 2 : at + 4], "big")
+        if length < 2:
+            return None
+        at += 2 + length
+        if marker == b"\xda":
+            return at
+    return None
+
+
+def whole_jpeg(data):
+    """Whether the JPEG image `data` arrived whole, without a piece missing.
+
+    It starts and ends as a JPEG image does, and the restart markers in the
+    picture, if it has any, come in order. A camera whose connection drops
+    pieces sends images with gaps, which would show as stripes. Cameras send
+    the picture in one go, a single scan, with no header parts in between.
+    """
+    if not data.startswith(b"\xff\xd8") or not data.rstrip(b"\0").endswith(b"\xff\xd9"):
+        return False
+    start = scan_start(data)
+    if start is None:
+        return False
+    found = RESTART_MARKER.finditer(data, start)
+    markers = (match[0][1] - 0xD0 for match in found)
+    return all(marker == count % 8 for count, marker in enumerate(markers))
+
+
+class Camera:
+    """A camera opened with OpenCV, which leaves out pictures that arrive damaged.
+
+    OpenCV would unpack a damaged compressed picture as far as it goes and fill
+    in the rest, so the camera's pictures are checked before they are unpacked.
+    """
+
+    def __init__(self, cv2, cap, compressed):
+        """Read from `cap`, checking its pictures if they come `compressed`."""
+        self.cv2 = cv2
+        self.cap = cap
+        self.compressed = bool(compressed) and cap.set(cv2.CAP_PROP_CONVERT_RGB, 0)
+        self.pictures = self.damaged = 0
+        self.reported = False
+
+    def isOpened(self):  # noqa: N802 - as OpenCV's VideoCapture calls it
+        """Whether the camera opened."""
+        return self.cap.isOpened()
+
+    def release(self):
+        """Free the camera."""
+        self.cap.release()
+
+    def read(self):
+        """(True, picture) or (False, None), as OpenCV's; picture None if damaged."""
+        ret, frame = self.cap.read()
+        if not ret or not self.compressed:
+            return ret, frame
+        self.pictures += 1
+        picture = None
+        if whole_jpeg(frame.tobytes()):
+            picture = self.cv2.imdecode(frame, self.cv2.IMREAD_COLOR)
+        if picture is None:
+            self.damaged += 1
+        return True, picture
+
+    def mostly_damaged(self):
+        """Whether most pictures arrived damaged lately.
+
+        That's more than chance, e.g. a bad cable or connection.
+        """
+        if self.pictures < TROUBLE_FRAMES:
+            return False
+        mostly = self.damaged * 2 > self.pictures
+        self.pictures = self.damaged = 0
+        return mostly
+
+
+def report_damage(camera):
+    """Tell the user while most of `camera`'s pictures arrive damaged.
+
+    A picture that arrives whole takes the notice away, so it shows again while
+    most don't. The log and a window the user closed hear of it only once.
+    """
+    if not camera.mostly_damaged():
+        return
+    problem = _("The camera's pictures arrive damaged.")
+    remedy = _("Try another cable or USB port.")
+    if not camera.reported:
+        camera.reported = True
+        report_trouble(problem, remedy)
+    elif dialog.is_open():
+        dialog.show_notice(trouble_notice(problem, remedy))
 
 
 def preview(cv2, frame):
@@ -513,14 +626,20 @@ def is_dark(frame):
     return bool(frame.mean() < DARK_LEVEL)
 
 
-def report_trouble(problem, remedy):
-    """Tell the user in the settings window, opening it if needed, what's wrong.
+def trouble_notice(problem, remedy):
+    """What the settings window says about `problem` and its `remedy`.
 
-    With other cameras connected, the notice also points to them.
+    With other cameras connected, it also points to them.
     """
     notice = f"{problem} {remedy}"
     if len(cameras()) > 1:
         notice += " " + _("Or pick another camera below.")
+    return notice
+
+
+def report_trouble(problem, remedy):
+    """Tell the user in the settings window, opening it if needed, what's wrong."""
+    notice = trouble_notice(problem, remedy)
     logger.warning("Head tracking: %s", notice)
     if dialog.is_open() or show_settings():
         dialog.show_notice(notice)
@@ -893,6 +1012,10 @@ def run_tracking():
             time.sleep(0.033)
             continue
         misses = 0
+        if frame is None:
+            dark = 0
+            report_damage(cap)
+            continue
 
         frame = cv2.flip(frame, 1)  # Mirror
 
