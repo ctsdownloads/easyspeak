@@ -18,6 +18,7 @@ def reset_mousegrid_state():
     mousegrid_plugin.grid_bounds = None
     mousegrid_plugin.screen_size = None
     mousegrid_plugin.monitor = None
+    mousegrid_plugin.connector = ""
     mousegrid_plugin.last_bounds = None
     mousegrid_plugin.last_screen = None
     mousegrid_plugin.drag_start = None
@@ -31,6 +32,7 @@ def reset_mousegrid_state():
     mousegrid_plugin.grid_bounds = None
     mousegrid_plugin.screen_size = None
     mousegrid_plugin.monitor = None
+    mousegrid_plugin.connector = ""
     mousegrid_plugin.last_bounds = None
     mousegrid_plugin.last_screen = None
     mousegrid_plugin.drag_start = None
@@ -701,7 +703,7 @@ def test_handle_grid_close_commands(mock_show_grid, mock_listen, command, mock_c
 def test_handle_again_command(mock_screen_size, mock_dbus_call, mock_listen, mock_core):
     """When handle receives again command then it reopens grid at last position."""
     mousegrid_plugin.last_bounds = (100, 200, 300, 400)
-    mousegrid_plugin.last_screen = (None, (1920, 1080))
+    mousegrid_plugin.last_screen = (None, (1920, 1080), "")
 
     result = mousegrid_plugin.handle("again", mock_core)
 
@@ -722,7 +724,7 @@ def test_handle_again_command_when_the_grid_cant_show(
     monkeypatch.setenv("XDG_CURRENT_DESKTOP", "KDE")
     mousegrid_plugin.grid_active = False
     mousegrid_plugin.last_bounds = (100, 200, 300, 400)
-    mousegrid_plugin.last_screen = (None, (1920, 1080))
+    mousegrid_plugin.last_screen = (None, (1920, 1080), "")
 
     assert mousegrid_plugin.handle("again", mock_core) is True
     assert mousegrid_plugin.grid_active is False
@@ -1275,7 +1277,7 @@ def test_dragging_to_another_screen(desktop, mock_core_factory):
     assert ("StartDrag", 864, 540) in desktop.calls
     assert desktop.calls[-1] == ("EndDrag", 2132, 1200)
     assert mousegrid_plugin.drag_start is None
-    assert mousegrid_plugin.last_screen == (1, (2560, 1440))
+    assert mousegrid_plugin.last_screen == (1, (2560, 1440), "DP-1")
 
 
 def test_closing_after_a_drag_changed_screen_releases_it(desktop, mock_core_factory):
@@ -1297,7 +1299,11 @@ def test_again_returns_to_the_screen_last_used(desktop, mock_core_factory):
 
     mousegrid_plugin.handle("again", mock_core)
 
-    assert desktop.calls[:2] == [("ShowOnMonitor", 1), ("Update", 853, 480, 853, 480)]
+    assert desktop.calls[:3] == [
+        ("GetMonitors",),
+        ("ShowOnMonitor", 1),
+        ("Update", 853, 480, 853, 480),
+    ]
 
 
 def test_again_shows_the_whole_grid_on_a_screen_of_another_size(
@@ -1306,7 +1312,7 @@ def test_again_shows_the_whole_grid_on_a_screen_of_another_size(
     """The old cell may not even fit the screen now at that index."""
     monkeypatch.setattr(mousegrid_plugin, "listen_for_grid_commands", Mock())
     mousegrid_plugin.last_bounds = (2000, 1300, 100, 100)
-    mousegrid_plugin.last_screen = (0, (2560, 1440))
+    mousegrid_plugin.last_screen = (0, (2560, 1440), "")
 
     mousegrid_plugin.handle("again", mock_core)
 
@@ -1317,13 +1323,42 @@ def test_again_shows_the_whole_grid_on_a_screen_of_another_size(
 def test_again_on_an_unplugged_screen(desktop, mock_core):
     """When the screen is gone then the user hears so and no grid opens."""
     mousegrid_plugin.last_bounds = (100, 200, 300, 400)
-    mousegrid_plugin.last_screen = (2, (1920, 1080))
+    mousegrid_plugin.last_screen = (2, (1920, 1080), "")
 
     assert mousegrid_plugin.handle("again", mock_core) is True
 
     assert mousegrid_plugin.grid_active is False
     assert replies(mock_core) == ["I can't find that screen."]
     assert not mock_core.listen_modal.called
+
+
+def test_again_follows_the_screen_to_its_new_place(desktop, mock_core, monkeypatch):
+    """Unplugged, the laptop moves the external screen up to its index."""
+    monkeypatch.setattr(mousegrid_plugin, "listen_for_grid_commands", Mock())
+    mousegrid_plugin.last_bounds = (100, 200, 300, 400)
+    mousegrid_plugin.last_screen = (1, (2560, 1440), "DP-1")
+    desktop.screens = [screen(0, "DP-1", primary=True, size=(2560, 1440))]
+
+    mousegrid_plugin.handle("again", mock_core)
+
+    assert desktop.calls == [
+        ("GetMonitors",),
+        ("ShowOnMonitor", 0),
+        ("Update", 100, 200, 300, 400),
+    ]
+
+
+def test_again_doesnt_take_another_screen_of_the_same_size(desktop, mock_core):
+    """With the screen unplugged, a same-sized one in its place isn't reopened."""
+    mousegrid_plugin.last_bounds = (100, 200, 300, 400)
+    mousegrid_plugin.last_screen = (0, (1920, 1080), "DP-1")
+    desktop.screens = [screen(0, "eDP-1", primary=True)]
+
+    assert mousegrid_plugin.handle("again", mock_core) is True
+
+    assert desktop.calls == [("GetMonitors",)]
+    assert mousegrid_plugin.grid_active is False
+    assert replies(mock_core) == ["I can't find that screen."]
 
 
 @pytest.mark.parametrize("language", ["en", "de", "es", "fr", "it"])

@@ -50,8 +50,9 @@ grid_active = False
 grid_bounds = None
 screen_size = None
 monitor = None  # index of the screen last shown, None for the primary one
+connector = ""  # its connectors, if the extension named them
 last_bounds = None
-last_screen = None  # the (monitor, screen_size) last_bounds belongs to
+last_screen = None  # the (monitor, screen_size, connector) last_bounds belongs to
 drag_start = None
 
 NUDGE_AMOUNT = 20
@@ -294,7 +295,7 @@ def open_grid(core, index=None):
 
     On failure it says why, and a grid that is already open stays as it is.
     """
-    global grid_active, grid_bounds, screen_size, monitor
+    global grid_active, grid_bounds, screen_size, monitor, connector
 
     if index is None:
         size = get_screen_size()
@@ -309,7 +310,7 @@ def open_grid(core, index=None):
         core.speak(_("I can't find that screen."))
         return False
 
-    monitor, screen_size = index, size
+    monitor, screen_size, connector = index, size, ""
     grid_bounds = (0, 0, *size)
     grid_active = True
     logger.info("Grid shown (%sx%s)", *size)
@@ -340,19 +341,28 @@ def find_screen(target, screens):
     return None
 
 
-def show_on_screen(target, core):
-    """Show the grid on the "next", "laptop" or "external" screen, or say why not."""
+def list_screens(core):
+    """The screens the extension reports, or None after saying it can't."""
     reply = dbus_call("GetMonitors")
     if reply is None:
         report_grid_unavailable(core)
-        return
-
+        return None
     # gdbus prints a tuple holding one quoted string, in Python's own syntax.
-    screens = json.loads(ast.literal_eval(reply)[0])
+    return json.loads(ast.literal_eval(reply)[0])
+
+
+def show_on_screen(target, core):
+    """Show the grid on the "next", "laptop" or "external" screen, or say why not."""
+    global connector
+
+    screens = list_screens(core)
+    if screens is None:
+        return
     found = find_screen(target, screens)
     if found:
         if not open_grid(core, found["index"]):
             return
+        connector = found["connector"]
         if target == "external":
             # Without its number, which grid mode would hear as a zone.
             name = found["connector"].split()[0].rstrip("-0123456789")
@@ -366,6 +376,34 @@ def show_on_screen(target, core):
         core.speak(_("I can't tell the screens apart."))
     else:
         core.speak(_("I can't find that screen."))
+
+
+def reopen_grid(core):
+    """Show the grid again at its last place, on the same screen if still there.
+
+    A screen the extension named is looked up by name, since the others move up
+    in its place when one is unplugged.
+    """
+    global grid_bounds, connector
+
+    index, size, name = last_screen
+    if name:
+        screens = list_screens(core)
+        if screens is None:
+            return
+        index = next((s["index"] for s in screens if s["connector"] == name), None)
+        if index is None:
+            core.speak(_("I can't find that screen."))
+            return
+    if not open_grid(core, index):
+        return
+    connector = name
+    if screen_size == size:  # else another screen has taken its place
+        grid_bounds = last_bounds
+        dbus_call("Update", *last_bounds)
+    core.speak(_("Grid"))
+    logger.info("Grid reopened at last position")
+    listen_for_grid_commands(core)
 
 
 def report_grid_unavailable(core):
@@ -389,7 +427,7 @@ def close_grid():
 def leave_grid():
     """Forget the grid an action closes, keeping its place for "again"."""
     global grid_active, grid_bounds, last_bounds, last_screen
-    last_bounds, last_screen = grid_bounds, (monitor, screen_size)
+    last_bounds, last_screen = grid_bounds, (monitor, screen_size, connector)
     grid_active = False
     grid_bounds = None
 
@@ -579,14 +617,7 @@ def handle(cmd, core):
         and any(w in words for w in ["again", "repeat", "reopen"])
         and last_bounds
     ):
-        index, size = last_screen
-        if open_grid(core, index):
-            if screen_size == size:  # else another screen has taken its place
-                grid_bounds = last_bounds
-                dbus_call("Update", *last_bounds)
-            core.speak(_("Grid"))
-            logger.info("Grid reopened at last position")
-            listen_for_grid_commands(core)
+        reopen_grid(core)
         return True
 
     if screen == "next":
