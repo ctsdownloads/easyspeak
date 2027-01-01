@@ -1,5 +1,6 @@
 """System Plugin - Volume, brightness, do not disturb, cursor size."""
 
+import atexit
 import os
 
 from easyspeak.core.i18n import translator
@@ -128,6 +129,10 @@ def dnd_off(core):
 CURSOR_SIZES = [24, 32, 48, 64, 96]
 MEDIUM_CURSOR_SIZE = 48
 
+# The size before EasySpeak first changed it, and the size it set last.
+cursor_before = None
+cursor_set = None
+
 
 def cursor_setting():
     """The `gsettings` schema and key of the cursor size, Cinnamon's or GNOME's."""
@@ -171,13 +176,31 @@ def change_cursor_size(core, change):
         else:
             core.speak(_("The cursor is that size already."))
         return
+    global cursor_before, cursor_set
     core.host_run(["gsettings", "set", *cursor_setting(), str(new[0])])
+    if cursor_before is None:
+        cursor_before = now
+    cursor_set = new[0]
     if change == "normal":
         core.speak(_("Cursor reset."))
     elif new[0] > now:
         core.speak(_("Cursor enlarged."))
     else:
         core.speak(_("Cursor reduced."))
+
+
+def restore_cursor_size():
+    """Put the cursor back to its size before EasySpeak changed it, on exit.
+
+    A size picked since by other means, e.g. in the desktop's settings, stays.
+    """
+    if cursor_set is None or core is None:
+        return
+    if cursor_size(core) == cursor_set and cursor_set != cursor_before:
+        core.host_run(["gsettings", "set", *cursor_setting(), str(cursor_before)])
+
+
+atexit.register(restore_cursor_size)
 
 
 def handle(cmd, core):

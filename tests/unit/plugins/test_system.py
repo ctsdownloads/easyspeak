@@ -384,6 +384,48 @@ def test_the_cursor_size_stops_at_the_ends(command, size, reply, mock_core):
     mock_core.speak.assert_called_once_with(reply)
 
 
+@pytest.fixture(autouse=True)
+def cursor_untouched(monkeypatch):
+    """Start each test as if EasySpeak hadn't changed the cursor size yet."""
+    monkeypatch.setattr(system, "cursor_before", None)
+    monkeypatch.setattr(system, "cursor_set", None)
+
+
+@pytest.mark.parametrize(
+    ("commands", "before", "restored"),
+    [
+        (["bigger cursor", "giant cursor"], "32", "32"),
+        (["giant cursor", "normal cursor"], "32", "32"),
+        (["bigger cursor", "smaller cursor"], "32", None),
+        ([], "32", None),
+    ],
+)
+def test_the_cursor_gets_its_size_back_on_exit(
+    commands, before, restored, mock_core, monkeypatch
+):
+    """Whatever the cursor's size before EasySpeak changed it, it's put back."""
+    sizes = cursor_core(mock_core, before)
+    monkeypatch.setattr(system, "core", mock_core)
+    for command in commands:
+        system.handle(command, mock_core)
+    changed = sizes[:]
+
+    system.restore_cursor_size()
+
+    assert sizes == changed + ([restored] if restored else [])
+
+
+def test_a_cursor_size_set_elsewhere_since_stays_on_exit(mock_core, monkeypatch):
+    sizes = cursor_core(mock_core, "24")
+    monkeypatch.setattr(system, "core", mock_core)
+    system.handle("giant cursor", mock_core)
+    sizes.append("48")
+
+    system.restore_cursor_size()
+
+    assert sizes == ["24", "96", "48"]
+
+
 def test_a_cursor_size_that_cant_be_read_counts_as_normal(mock_core):
     mock_core.host_run.return_value = Mock(stdout="")
 
