@@ -1031,6 +1031,10 @@ yours joins them the same way.</p>
   host-environment setup here</li>
 <li><code>handle(cmd, core)</code> — required; returns <code>True</code> if it consumed the command,
   <code>False</code> to make the daemon exit, or <code>None</code> to pass the command on</li>
+<li><code>handle_unclaimed(cmd, core)</code> — optional second pass, returning the same; it
+  gets what no plugin's <code>handle</code> took, small talk included, for what the plugin
+  may mean although it isn't one of its commands, as the grid opens for "show
+  me the grit", a misheard "grid", once no other plugin took it</li>
 </ul>
 <p>A plain module has neither <code>_</code> nor <code>vocab</code>: it speaks English and matches the
 words in its code. A localized package binds <code>_</code> for what it says, and <code>vocab</code>
@@ -1068,6 +1072,10 @@ example, have the first but not the second.</p>
 <tr>
 <td><code>core.deactivate()</code></td>
 <td>Put the assistant to sleep</td>
+</tr>
+<tr>
+<td><code>core.ask("question", on_yes, on_no)</code></td>
+<td>Ask a yes/no question; the answer calls <code>on_yes()</code> or <code>on_no()</code></td>
 </tr>
 </tbody>
 </table>
