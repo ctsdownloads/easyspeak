@@ -123,6 +123,7 @@ def test_the_window_brings_itself_forward_where_the_shell_cant(monkeypatch):
     ],
 )
 def test_focusing_a_window_through_the_extension(outcome, focused, monkeypatch):
+    monkeypatch.setattr(settings_dialog, "on_gnome", lambda: True)
     run = (
         Mock(side_effect=[outcome])
         if isinstance(outcome, Exception)
@@ -135,6 +136,16 @@ def test_focusing_a_window_through_the_extension(outcome, focused, monkeypatch):
         "org.easyspeak.Desktop.FocusWindow",
         "io.example.App",
     ]
+
+
+def test_the_extension_isnt_asked_outside_gnome(monkeypatch):
+    """Elsewhere, e.g. on KDE Plasma, the window brings itself forward."""
+    monkeypatch.setattr(settings_dialog, "on_gnome", lambda: False)
+    run = Mock()
+    monkeypatch.setattr(settings_dialog.subprocess, "run", run)
+
+    assert real_focus_window("io.example.App") is False
+    run.assert_not_called()
 
 
 def test_a_window_with_room_for_a_picture(tmp_path, monkeypatch):
