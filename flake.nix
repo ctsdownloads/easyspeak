@@ -62,6 +62,15 @@
           at-spi2-core # libatspi.so.0 for the dictation helper's gi import
         ];
 
+        uvWithRuntimeLibs = pkgs.symlinkJoin {
+          name = "uv-with-runtime-libs";
+          paths = [ pkgs.uv ];
+          nativeBuildInputs = [ pkgs.makeWrapper ];
+          postBuild = ''
+            wrapProgram $out/bin/uv --prefix LD_LIBRARY_PATH : '${pkgs.lib.makeLibraryPath runtimeLibs}'
+          '';
+        };
+
         # Tools the app shells out to (paplay, ffplay, piper, etc).
         runtimeTools = with pkgs; [
           ffmpeg # ffplay for TTS playback (NOT -headless; that strips SDL)
@@ -181,7 +190,6 @@
           ln -sfn '${sttPacks.parakeet}' "$EASYSPEAK_MODELS_DIR/parakeet"
           export EASYSPEAK_SOUNDS_DIR="''${EASYSPEAK_SOUNDS_DIR:-${soundsNixDir}}"
           export GI_TYPELIB_PATH='${giTypelibPath}'":''${GI_TYPELIB_PATH:-}"
-          export LD_LIBRARY_PATH='${lib.makeLibraryPath runtimeLibs}'":''${LD_LIBRARY_PATH:-}"
           export LDFLAGS="-L${portaudio}/lib -Wl,-rpath,${portaudio}/lib ''${LDFLAGS:-}"
           export LIBRARY_PATH="${portaudio}/lib''${LIBRARY_PATH:+:$LIBRARY_PATH}"
           export SETUPTOOLS_SCM_PRETEND_VERSION_FOR_EASYSPEAK_LINUX="''${SETUPTOOLS_SCM_PRETEND_VERSION_FOR_EASYSPEAK_LINUX:-${pretendVersion}}"
@@ -195,7 +203,7 @@
           name = "easyspeak";
           runtimeInputs = with pkgs; [
             python
-            uv
+            uvWithRuntimeLibs
             coreutils
             gnused
             easyspeakLang
@@ -250,7 +258,7 @@
         devShells.default = pkgs.mkShell {
           packages = with pkgs; [
             python
-            uv
+            uvWithRuntimeLibs
             just
             easyspeakLang # fetch a language pack on demand (see `easyspeak-lang`)
             eslint # JS linter for the GNOME Shell extension (see `just lint-js`)
