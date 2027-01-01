@@ -3,6 +3,7 @@
 Uses a 6D rotation representation for smooth head pose estimation.
 """
 
+import atexit
 import contextlib
 import fcntl
 import importlib.util
@@ -934,6 +935,20 @@ def start_tracking():
     if start_failure:
         return False, start_failure
     return True, _("Tracking")
+
+
+def cleanup():
+    """Stop tracking on interpreter exit, e.g. after Ctrl+C, so no trail is left.
+
+    The tracking thread would hide the trail itself, but it ends with the
+    interpreter without getting the chance.
+    """
+    if tracking_active:
+        stop_event.set()
+        dbus_call("HideTrail")
+
+
+atexit.register(cleanup)
 
 
 def stop_tracking():
