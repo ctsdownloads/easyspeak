@@ -343,7 +343,7 @@ def cursor_core(mock_core, size="24"):
         ("bigger cursor", "24", "32", "Cursor enlarged."),
         ("make the pointer larger", "32", "48", "Cursor enlarged."),
         ("smaller cursor", "48", "32", "Cursor reduced."),
-        ("normal cursor", "96", "24", "Cursor reset."),
+        ("normal cursor", "96", "24", "Cursor size restored."),
         ("bigger cursor", "40", "48", "Cursor enlarged."),
         ("giant cursor", "24", "96", "Cursor enlarged."),
         ("make the pointer huge", "32", "96", "Cursor enlarged."),
@@ -453,7 +453,7 @@ def test_the_cursor_size_needs_both_words(command, mock_core):
     [
         "Cursor enlarged.",
         "Cursor reduced.",
-        "Cursor reset.",
+        "Cursor size restored.",
         "That's the largest size.",
         "That's the smallest size.",
         "The cursor is that size already.",

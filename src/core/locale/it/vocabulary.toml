@@ -32,3 +32,6 @@ morning = ["buongiorno"]
 afternoon = ["buon pomeriggio"]
 evening = ["buonasera"]
 wellbeing = ["come stai", "come va"]
+# Risposte a una domanda di EasySpeak, come "intendevi la griglia del mouse?".
+yes = ["sì", "si", "certo", "ok", "okay", "va bene", "volentieri", "sì grazie"]
+no = ["no", "no grazie", "non ora"]

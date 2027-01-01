@@ -32,3 +32,7 @@ morning = ["buenos días", "buenos dias"]
 afternoon = ["buenas tardes"]
 evening = ["buenas noches"]
 wellbeing = ["qué tal", "que tal", "cómo estás", "como estas"]
+# Respuestas a una pregunta de EasySpeak, como "¿querías la cuadrícula del
+# ratón?".
+yes = ["sí", "si", "claro", "vale", "ok", "okay", "por favor", "sí por favor"]
+no = ["no", "no gracias", "ahora no"]

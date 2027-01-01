@@ -17,6 +17,8 @@ def reset_mousegrid_state():
     mousegrid_plugin.screen_size = None
     mousegrid_plugin.last_bounds = None
     mousegrid_plugin.drag_start = None
+    mousegrid_plugin.last_maybe_meant = None
+    mousegrid_plugin.declined = False
 
     yield
 
@@ -588,6 +590,9 @@ def test_end_drag_without_bounds(mock_dbus_call):
         ["pointer"],
         ["grit"],
         ["grip"],
+        ["show the grid"],
+        ["mouse grid"],
+        ["mouse great"],
     ],
 )
 @patch.object(mousegrid_plugin, "listen_for_grid_commands")
@@ -674,10 +679,10 @@ def test_handle_again_ignores_words_containing_a_trigger(
 @patch.object(mousegrid_plugin, "listen_for_grid_commands")
 @patch.object(mousegrid_plugin, "show_grid")
 def test_handle_grid_close_commands(mock_show_grid, mock_listen, command, mock_core):
-    """When handle receives a grid close command then it does not show grid."""
+    """Closing the grid while it isn't open takes the command and does nothing."""
     result = mousegrid_plugin.handle(command, mock_core)
 
-    assert result is None
+    assert result is True
     assert not mock_show_grid.called
 
 
@@ -1046,3 +1051,143 @@ def test_the_drag_reply_cannot_start_another_drag(mock_dbus, mock_core_factory):
 
     spoken = [call.args[0].lower() for call in mock_core.speak.call_args_list]
     assert not any("mark" in phrase for phrase in spoken)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "any cursor",
+        "cursor",
+        "reset cursor",
+        "i like the green one",
+        "great",
+        "cancel",
+        "close",
+    ],
+)
+@patch.object(mousegrid_plugin, "show_grid")
+def test_handle_leaves_loose_matches_to_the_second_pass(
+    mock_show_grid, command, mock_core
+):
+    """Only a phrase of grid words opens or closes the grid before other plugins."""
+    assert mousegrid_plugin.handle(command, mock_core) is None
+    assert not mock_show_grid.called
+
+
+@pytest.mark.parametrize("command", ["the grit", "green one", "great job"])
+@patch.object(mousegrid_plugin, "listen_for_grid_commands")
+@patch.object(mousegrid_plugin, "show_grid")
+def test_handle_unclaimed_opens_the_grid_on_a_trigger_word(
+    mock_show_grid, mock_listen, command, mock_core
+):
+    assert mousegrid_plugin.handle_unclaimed(command, mock_core) is True
+    assert mock_show_grid.called
+    assert mock_listen.call_args.args[0] == mock_core
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "unrelated command",
+        "close the grit",
+        "any cursor",
+        "oh cursor",
+        "any pointer",
+        "my mouse is slow",
+    ],
+)
+@patch.object(mousegrid_plugin, "show_grid")
+def test_handle_unclaimed_leaves_the_rest(mock_show_grid, command, mock_core):
+    """No misheard "grid", or one asking to close: not the grid's.
+
+    A name of the pointer in a longer phrase is another command's, as "tiny cursor"
+    is the cursor size command's, even when that one didn't take it either.
+    """
+    assert mousegrid_plugin.handle_unclaimed(command, mock_core) is None
+    assert not mock_show_grid.called
+
+
+@patch("easyspeak.plugins.mousegrid.time.time")
+@patch.object(mousegrid_plugin, "listen_for_grid_commands")
+@patch.object(mousegrid_plugin, "show_grid")
+def test_a_lone_great_said_again_asks_whether_the_grid_was_meant(
+    mock_show_grid, mock_listen, mock_time, mock_core
+):
+    """The first "Great." is small talk, the second within a minute a question."""
+    mock_time.side_effect = [100.0, 130.0]
+
+    assert mousegrid_plugin.handle_unclaimed("Great.", mock_core) is None
+    assert not mock_core.ask.called
+    assert mousegrid_plugin.handle_unclaimed("Great!", mock_core) is True
+    question, on_yes, _ = mock_core.ask.call_args.args
+    assert question == "Did you mean the mouse grid?"
+    assert not mock_show_grid.called
+
+    on_yes()
+
+    assert mock_show_grid.called
+    assert mock_listen.call_args.args[0] == mock_core
+
+
+@patch("easyspeak.plugins.mousegrid.time.time")
+def test_a_lone_great_a_minute_later_is_small_talk_again(mock_time, mock_core):
+    mock_time.side_effect = [100.0, 161.0, 170.0]
+
+    assert mousegrid_plugin.handle_unclaimed("Great.", mock_core) is None
+    assert mousegrid_plugin.handle_unclaimed("Great.", mock_core) is None
+    assert not mock_core.ask.called
+    assert mousegrid_plugin.handle_unclaimed("Great.", mock_core) is True
+
+
+@patch("easyspeak.plugins.mousegrid.time.time")
+def test_after_a_no_a_lone_great_gets_no_more_questions(mock_time, mock_core):
+    mock_time.side_effect = [100.0, 110.0]
+    mousegrid_plugin.handle_unclaimed("Great.", mock_core)
+    mousegrid_plugin.handle_unclaimed("Great.", mock_core)
+    *_, on_no = mock_core.ask.call_args.args
+    mock_core.ask.reset_mock()
+
+    on_no()
+
+    for _ in range(3):
+        assert mousegrid_plugin.handle_unclaimed("Great.", mock_core) is None
+    assert not mock_core.ask.called
+
+
+def test_grid_mode_passes_other_commands_on(mock_core_factory):
+    """ "Tiny cursor" with the grid open is the cursor size command's."""
+    mock_core = mock_core_factory(
+        wait_for_speech_values=[b"audio1", b"audio2"],
+        transcribe_values=["tiny cursor", "close"],
+    )
+    mousegrid_plugin.grid_active = True
+
+    with patch.object(mousegrid_plugin, "dbus_call", return_value=True):
+        mousegrid_plugin.listen_for_grid_commands(mock_core)
+
+    mock_core.route_command.assert_called_once_with("tiny cursor", skip="mousegrid")
+    assert mousegrid_plugin.grid_active is False
+
+
+@pytest.mark.parametrize(("carry_on", "exit_requested"), [(False, False), (True, True)])
+def test_grid_mode_ends_when_a_passed_on_command_exits(
+    mock_core_factory, carry_on, exit_requested
+):
+    """The command says to exit, or it asked the core to."""
+    mock_core = mock_core_factory(
+        wait_for_speech_values=[b"audio1", b"audio2"],
+        transcribe_values=["goodbye", "three"],
+    )
+    mock_core.route_command.return_value = carry_on
+    mock_core.exit_requested = exit_requested
+    mousegrid_plugin.grid_active = True
+
+    with (
+        patch.object(mousegrid_plugin, "dbus_call", return_value=True),
+        patch.object(mousegrid_plugin, "process_zones") as mock_process_zones,
+    ):
+        mousegrid_plugin.listen_for_grid_commands(mock_core)
+
+    mock_core.route_command.assert_called_once_with("goodbye", skip="mousegrid")
+    assert not mock_process_zones.called
+    assert mousegrid_plugin.grid_active is False
