@@ -16,3 +16,19 @@ dieci = 10
 
 [commands]
 prompt = ["numeri", "scorri", "clic", "apri", "chiudi", "indietro", "avanti", "volume", "luminosità", "stop"]
+
+# Chiacchiere, che non sono comandi: EasySpeak ne estrae un comando, come da
+# "ok, scorri giù, grazie". Le esitazioni non significano nulla; le altre parole
+# sono chiacchiere solo da sole o attorno a un comando.
+[conversation]
+hesitation = ["ehm", "eh", "ehh", "uhm", "mh", "mmh"]
+acknowledgement = ["sì", "si", "ok", "okay", "va bene", "d'accordo", "certo", "capito", "ho capito", "ecco", "perfetto", "bene", "giusto", "esatto", "allora", "ah", "oh", "sto bene", "tutto bene", "molto bene", "benissimo"]
+courtesy = ["per favore", "per piacere", "prego", "di niente", "figurati", "è un piacere"]
+# Ringraziamenti, saluti e "come stai" hanno una breve risposta, il resto passa
+# in silenzio.
+thanks = ["grazie", "grazie mille", "molte grazie"]
+greeting = ["salve", "ehilà"]
+morning = ["buongiorno"]
+afternoon = ["buon pomeriggio"]
+evening = ["buonasera"]
+wellbeing = ["come stai", "come va"]

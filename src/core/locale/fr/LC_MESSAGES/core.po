@@ -18,11 +18,32 @@ msgstr ""
 msgid "About dialog"
 msgstr "Boîte de dialogue À propos"
 
+msgid "Anytime."
+msgstr "Il n'y a pas de quoi."
+
 msgid "Dictation isn't available."
 msgstr "La dictée n'est pas disponible."
 
 msgid "GNOME extension"
 msgstr "Extension GNOME"
+
+msgid "Good afternoon!"
+msgstr "Bon après-midi !"
+
+msgid "Good evening!"
+msgstr "Bonsoir !"
+
+msgid "Good morning!"
+msgstr "Bonjour !"
+
+msgid "Happy to."
+msgstr "Avec plaisir."
+
+msgid "Hello!"
+msgstr "Bonjour !"
+
+msgid "Hi there!"
+msgstr "Coucou !"
 
 msgid "Hold-to-dictate"
 msgstr "Dictée à la touche"
@@ -39,12 +60,21 @@ msgstr "Je n'ai rien entendu."
 msgid "I didn't understand."
 msgstr "Je n'ai pas compris."
 
+msgid "I'm fine, thanks."
+msgstr "Je vais bien, merci."
+
+msgid "I'm good, thanks."
+msgstr "Ça va bien, merci."
+
 #, python-brace-format
 msgid "Leaving {label}. Say {wake_word_spoken} to continue."
 msgstr "Je quitte {label}. Dites {wake_word_spoken} pour continuer."
 
 msgid "Media keys"
 msgstr "Touches multimédia"
+
+msgid "My pleasure."
+msgstr "Je vous en prie."
 
 msgid "Noise filter"
 msgstr "Filtre anti-bruit"
@@ -84,6 +114,9 @@ msgstr "Ici {name}. Les détails sont dans la notification du bureau."
 msgid "Tray icon"
 msgstr "Icône de la barre"
 
+msgid "Very well, thank you."
+msgstr "Très bien, merci beaucoup."
+
 msgid "Voice control turned off."
 msgstr "Commande vocale désactivée."
 
@@ -92,6 +125,9 @@ msgstr "Mot d'activation"
 
 msgid "Welcome! I'm ready."
 msgstr "Bienvenue ! Je suis prêt."
+
+msgid "You're welcome."
+msgstr "De rien."
 
 #, python-brace-format
 msgid "{source}: something went wrong."

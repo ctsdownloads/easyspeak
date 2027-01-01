@@ -46,6 +46,10 @@ instance and use its small public API (`speak`, `host_run`, `transcribe`,
 
 ::: core.i18n
 
+## core.conversation
+
+::: core.conversation
+
 ## core.wakeword
 
 ::: core.wakeword

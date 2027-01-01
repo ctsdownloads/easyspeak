@@ -685,6 +685,126 @@ class TestEasySpeakRouteCommand:
         assert easy.misunderstand_count == 0
         assert easy.help_shown is False
 
+    @patch.object(EasySpeak, "speak")
+    def test_route_command_lets_small_talk_pass_in_silence(
+        self, mock_speak, mock_plugin_no_handle
+    ):
+        """ "Yeah." is no miss: nothing is said and the help never comes up."""
+        easy = EasySpeak()
+        easy.plugins = [mock_plugin_no_handle]
+
+        for said in ("Yeah.", "Okay.", "Mm-hmm."):
+            assert easy.route_command(said) is True
+
+        mock_speak.assert_not_called()
+        assert easy.misunderstand_count == 0
+        assert easy.unrecognized is False
+
+    @patch("time.time")
+    @patch.object(EasySpeak, "_show_help")
+    @patch.object(EasySpeak, "speak")
+    def test_route_command_small_talk_ends_the_miss_streak(
+        self, mock_speak, mock_show_help, mock_time, mock_plugin_no_handle
+    ):
+        """A miss, then "Yeah", then a miss: the second miss is a first one again."""
+        easy = EasySpeak()
+        easy.plugins = [mock_plugin_no_handle]
+        mock_time.side_effect = [100.0, 200.0, 300.0]
+
+        easy.route_command("fly me to the moon")
+        easy.route_command("Yeah.")
+        easy.route_command("sing me a song")
+
+        assert easy.misunderstand_count == 1
+        mock_show_help.assert_not_called()
+        assert mock_speak.call_args_list[-1].args[0] == "Sorry, I didn't understand."
+
+    @patch("easyspeak.core.main.time.time")
+    @patch.object(EasySpeak, "speak")
+    def test_route_command_answers_thanks_greetings_and_how_are_you(
+        self, mock_speak, mock_time, mock_plugin_no_handle, first_replies
+    ):
+        easy = EasySpeak()
+        easy.plugins = [mock_plugin_no_handle]
+        mock_time.side_effect = [100.0, 200.0, 300.0]
+
+        easy.route_command("Okay, thanks.")
+        easy.route_command("Good morning!")
+        easy.route_command("How are you?")
+
+        assert [call.args[0] for call in mock_speak.call_args_list] == [
+            "You're welcome.",
+            "Good morning!",
+            "I'm fine, thanks.",
+        ]
+        assert easy.misunderstand_count == 0
+
+    @patch("easyspeak.core.main.time.time")
+    @patch.object(EasySpeak, "speak")
+    def test_route_command_leaves_its_own_reply_unanswered(
+        self, mock_speak, mock_time, mock_plugin_no_handle, first_replies
+    ):
+        """The mic hearing "I'm fine, thanks" back doesn't get "You're welcome"."""
+        easy = EasySpeak()
+        easy.plugins = [mock_plugin_no_handle]
+        mock_time.side_effect = [100.0, 101.5, 110.0]
+
+        easy.route_command("How are you?")
+        easy.route_command("I'm fine, thanks.")
+        easy.route_command("Thank you.")
+
+        assert [call.args[0] for call in mock_speak.call_args_list] == [
+            "I'm fine, thanks.",
+            "You're welcome.",
+        ]
+
+    def test_route_command_tries_a_command_again_without_its_small_talk(self):
+        """ "Okay, scroll down, thanks" reaches the plugins as "scroll down" too."""
+        scroll = Mock(NAME="scroll")
+        scroll.handle.side_effect = lambda cmd, core: cmd == "scroll down" or None
+        easy = EasySpeak()
+        easy.plugins = [scroll]
+
+        assert easy.route_command("Okay, scroll down, thanks.") is True
+
+        assert [call.args[0] for call in scroll.handle.call_args_list] == [
+            "okay, scroll down, thanks",
+            "scroll down, thanks",
+            "scroll down",
+        ]
+        assert easy.misunderstand_count == 0
+
+    def test_route_command_keeps_the_end_of_a_command_in_small_talk(self):
+        """ "Okay, search how to say thank you" searches for all of it."""
+        search = Mock(NAME="browser")
+        search.handle.side_effect = lambda cmd, core: cmd.startswith("search") or None
+        easy = EasySpeak()
+        easy.plugins = [search]
+
+        easy.route_command("Okay, search how to say thank you.")
+
+        search.handle.assert_called_with("search how to say thank you", easy)
+
+    def test_route_command_gives_plugins_the_whole_command_first(self, mock_plugin):
+        """A command that starts like small talk, as "right click" might, stays whole."""
+        easy = EasySpeak()
+        easy.plugins = [mock_plugin]
+
+        easy.route_command("Okay Google")
+
+        mock_plugin.handle.assert_called_once_with("okay google", easy)
+
+    @patch.object(EasySpeak, "speak")
+    def test_route_command_reports_a_command_in_small_talk_no_plugin_knows(
+        self, mock_speak, mock_plugin_no_handle
+    ):
+        easy = EasySpeak()
+        easy.plugins = [mock_plugin_no_handle]
+
+        easy.route_command("okay, fly me to the moon")
+
+        mock_speak.assert_called_once_with("Sorry, I didn't understand.")
+
     def test_show_help_delegates_to_plugin_that_provides_it(self):
         """_show_help calls show_help on the first plugin that exposes it."""
         easy = EasySpeak()

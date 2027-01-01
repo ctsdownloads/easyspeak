@@ -43,6 +43,7 @@ class Vocabulary:
         tables = [load_table(locale_dir, language)] if language != "en" else []
         tables.append(load_table(locale_dir, "en"))
         self.tables = [table for table in tables if table]
+        self.language = language
 
     def keys(self, section="commands"):
         """Return the keys of `section`, in table order, the active language's first."""

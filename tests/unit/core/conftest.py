@@ -194,3 +194,12 @@ def mock_multiple_plugins():
 def mock_plugin_with_error():
     """Create a mock plugin that raises an exception."""
     return create_mock_plugin(handle_side_effect=ValueError("Test error"))
+
+
+@pytest.fixture
+def first_replies(monkeypatch):
+    """Pick the first small talk reply that may come, and start without a last one."""
+    from easyspeak.core import conversation
+
+    monkeypatch.setattr(conversation.random, "choice", lambda answers: answers[0])
+    monkeypatch.setattr(conversation, "last_replies", {})
