@@ -876,9 +876,7 @@ def test_run_tracking_loads_the_model_of_the_head_tracking_pack(
     )
 
 
-def test_without_the_head_tracking_pack_the_model_is_downloaded(
-    tmp_path, monkeypatch
-):
+def test_without_the_head_tracking_pack_the_model_is_downloaded(tmp_path, monkeypatch):
     """An empty model path tells SixDRepNet to download its model."""
     monkeypatch.setattr(headtrack, "MODELS_DIR", tmp_path)
 
