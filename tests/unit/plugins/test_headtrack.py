@@ -3,7 +3,7 @@
 import importlib
 import shutil
 import time
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 import numpy as np
 import pytest
@@ -19,6 +19,16 @@ def no_cameras(tmp_path, monkeypatch):
     monkeypatch.setattr(headtrack, "VIDEO_DEVICES", tmp_path / "no-cameras")
     monkeypatch.setattr(headtrack, "DEVICE_FILES", tmp_path / "no-devices")
     monkeypatch.delenv("EASYSPEAK_CAMERA", raising=False)
+
+
+REAL_MONITORS = headtrack.monitors
+
+
+@pytest.fixture(autouse=True)
+def one_screen(monkeypatch):
+    """An extension that doesn't report the layout: the primary screen alone."""
+    monkeypatch.setattr(headtrack, "monitors", lambda: None)
+    monkeypatch.setattr(headtrack, "pointer_spans_screens", True)
 
 
 @pytest.fixture(autouse=True)
@@ -2123,3 +2133,171 @@ def test_exiting_while_tracking_hides_the_trail(tracking, hidden, monkeypatch):
 
     assert calls == ([("HideTrail",)] if hidden else [])
     assert headtrack.stop_event.is_set() is hidden
+
+
+# An ultrawide monitor, and the laptop's smaller panel to its right, lower down.
+WIDE = (0, 0, 3440, 1440)
+LAPTOP = (3440, 360, 1728, 1080)
+
+
+def test_the_desktop_spans_all_screens():
+    area = headtrack.Desktop([WIDE, LAPTOP], "MovePointer")
+
+    assert (area.left, area.top, area.width, area.height) == (0, 0, 5168, 1440)
+
+
+@pytest.mark.parametrize(
+    ("point", "nearest"),
+    [
+        ((100, 100), (100, 100)),
+        ((4000, 100), (4000, 365)),
+        ((5500, 2000), (5163, 1435)),
+        ((-50, 700), (5, 700)),
+    ],
+)
+def test_the_cursor_stays_on_a_screen(point, nearest):
+    """A corner beside the smaller screen, or beyond the edges, is on no screen."""
+    area = headtrack.Desktop([WIDE, LAPTOP], "MovePointer")
+
+    assert area.nearest(*point) == nearest
+
+
+@patch.object(headtrack, "dbus_call", return_value=True)
+def test_the_cursor_moves_over_the_whole_desktop(mock_dbus, monkeypatch):
+    monkeypatch.setattr(headtrack, "monitors", lambda: [WIDE, LAPTOP])
+
+    assert headtrack.desktop().move(4000, 100) == (4000, 365)
+    mock_dbus.assert_called_once_with("MovePointer", 4000, 365)
+
+
+def test_an_extension_not_yet_reloaded_keeps_the_cursor_on_the_primary(monkeypatch):
+    """Updated since login, GNOME still runs the old extension, without MovePointer.
+
+    It lists the screens, yet can't move the cursor across them, so head tracking
+    goes on with the primary screen alone, until tracking starts again. That
+    screen needn't start in the desktop's top left corner: here the laptop is to
+    its left, and `MoveTo` counts from the primary screen's own corner.
+    """
+    primary, laptop = (1920, 0, 3440, 1440), (0, 1001, 1920, 1200)
+    monkeypatch.setattr(headtrack, "monitors", lambda: [primary, laptop])
+    moves = Mock(side_effect=lambda method, *_: method == "MoveTo")
+    monkeypatch.setattr(headtrack, "dbus_call", moves)
+    area = headtrack.desktop()
+
+    assert area.move(500, 1500) == (1925, 1435)
+    assert area.move(1940, 700) == (1940, 700)
+    headtrack.desktop().move(3000, 600)
+
+    assert moves.call_args_list == [
+        call("MovePointer", 500, 1500),
+        call("MoveTo", 5, 1435),
+        call("MoveTo", 20, 700),
+        call("MoveTo", 1080, 600),
+    ]
+
+
+@patch.object(headtrack, "get_screen_size", return_value=(1920, 1080))
+@patch.object(headtrack, "dbus_call", return_value=True)
+def test_without_the_layout_the_cursor_stays_on_the_primary(mock_dbus, _size):
+    """An extension loaded before `GetMonitors` existed only moves it there."""
+    headtrack.desktop().move(2500, 500)
+
+    mock_dbus.assert_called_once_with("MoveTo", 1915, 500)
+
+
+@pytest.mark.parametrize(
+    ("returncode", "stdout", "screens"),
+    [
+        (
+            0,
+            (
+                '(\'[{"index": 0, "x": 0, "y": 0, "width": 3440, '
+                '"height": 1440, "primary": true, "connector": "DP-1"}, '
+                '{"index": 1, "x": 3440, "y": 360, "width": 1728, '
+                '"height": 1080, "primary": false, "connector": "eDP-1"}]\',)\n'
+            ),
+            [WIDE, LAPTOP],
+        ),
+        (
+            0,
+            (
+                '(\'[{"index": 0, "x": 3440, "y": 360, "width": 1728, '
+                '"height": 1080, "primary": false, "connector": "eDP-1"}, '
+                '{"index": 1, "x": 0, "y": 0, "width": 3440, '
+                '"height": 1440, "primary": true, "connector": "DP-1"}]\',)\n'
+            ),
+            [WIDE, LAPTOP],
+        ),
+        (1, "", None),
+        (0, "('[]',)\n", None),
+        (0, "garbage", None),
+    ],
+)
+@patch.object(headtrack, "host_run")
+def test_monitors_reads_the_layout(mock_host_run, returncode, stdout, screens):
+    mock_host_run.return_value = Mock(returncode=returncode, stdout=stdout)
+
+    assert REAL_MONITORS() == screens
+    assert mock_host_run.call_args.args[0][8] == "org.easyspeak.Desktop.GetMonitors"
+
+
+@patch.object(headtrack, "dbus_call", return_value=True)
+def test_a_nudge_moves_across_the_screens(mock_dbus, mock_core, monkeypatch):
+    """Nudged right from the wide screen's edge, the cursor reaches the laptop."""
+    monkeypatch.setattr(headtrack, "monitors", lambda: [WIDE, LAPTOP])
+    headtrack.tracking_active = True
+    headtrack.frozen = True
+    headtrack.cursor_x, headtrack.cursor_y = 3430, 700
+    mock_core.wait_for_speech.side_effect = [b"audio1", b"audio2"]
+    mock_core.record_until_silence.return_value = b"more_audio"
+    mock_core.transcribe.side_effect = ["nudge right", "stop"]
+
+    headtrack.listen_for_tracking_commands(mock_core)
+
+    assert call("MovePointer", 3445, 700) in mock_dbus.call_args_list
+
+
+@patch.object(headtrack, "dbus_call", return_value=True)
+def test_tracking_moves_the_cursor_over_all_screens(mock_dbus, monkeypatch):
+    """Head turning right, the cursor goes onto the laptop and stays on screens.
+
+    The layout is read again while tracking, for a screen plugged in or out.
+    """
+    layouts = Mock(return_value=[WIDE, LAPTOP])
+    monkeypatch.setattr(headtrack, "monitors", layouts)
+    monkeypatch.setattr(headtrack, "LAYOUT_REFRESH", -1)
+    frames = [[[0.0], [0.0], [0.0]]] * 10 + [[[0.0], [-i], [0.0]] for i in range(60)]
+    mock_cap = Mock(**{"isOpened.return_value": True})
+    reads = iter([(True, Mock())] * len(frames))
+
+    def read():
+        frame = next(reads, None)
+        if frame is None:
+            headtrack.stop_event.set()
+            return (False, None)
+        return frame
+
+    mock_cap.read.side_effect = read
+    predictions = iter(frames)
+    mock_model = Mock(**{"predict.side_effect": lambda _: tuple(next(predictions))})
+    mock_cv2 = Mock(**{"VideoCapture.return_value": mock_cap})
+    with (
+        patch.dict(
+            "sys.modules",
+            {
+                "cv2": mock_cv2,
+                "sixdrepnet": Mock(SixDRepNet=Mock(return_value=mock_model)),
+            },
+        ),
+        patch("time.sleep"),
+    ):
+        headtrack.tracking_active = True
+        headtrack.stop_event.clear()
+        headtrack.run_tracking()
+
+    moves = [c.args[1:] for c in mock_dbus.call_args_list if c.args[0] == "MovePointer"]
+    area = headtrack.Desktop([WIDE, LAPTOP], "MovePointer")
+    assert moves
+    assert all(area.nearest(*point) == point for point in moves)
+    assert max(x for x, _ in moves) > WIDE[2]
+    assert layouts.call_count > 1
