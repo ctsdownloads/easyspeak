@@ -33,13 +33,26 @@ msgstr "Cuadrícula"
 msgid "Grid closed"
 msgstr "Cuadrícula cerrada"
 
+#, python-brace-format
+msgid "Grid on {screen}"
+msgstr "Cuadrícula en {screen}"
+
 msgid "Holding"
 msgstr "Manteniendo"
+
+msgid "I can't find that screen."
+msgstr "No encuentro esa pantalla."
+
+msgid "I can't tell the screens apart."
+msgstr "No puedo distinguir las pantallas."
 
 msgid "I couldn't show the grid. Is the EasySpeak extension enabled?"
 msgstr ""
 "No he podido mostrar la cuadrícula. ¿Está activada la extensión de "
 "EasySpeak?"
+
+msgid "I only see a single screen."
+msgstr "Solo veo una pantalla."
 
 msgid "Middle clicked"
 msgstr "Clic central"
@@ -65,11 +78,19 @@ msgstr "click - clic izquierdo"
 msgid "close/cancel - hide grid"
 msgstr "close/cancel - ocultar la cuadrícula"
 
+msgid "grid on laptop/external - show grid on that screen"
+msgstr "grid on laptop/external - mostrar la cuadrícula en esa pantalla"
+
 msgid "grid/mouse/pointer - show mouse grid"
 msgstr "grid/mouse/pointer - mostrar la cuadrícula del ratón"
 
 msgid "mark - start drag, drag - end drag"
 msgstr "mark - empezar a arrastrar, drag - terminar"
+
+msgid "next monitor/switch monitor - show grid on the next screen"
+msgstr ""
+"next monitor/switch monitor - mostrar la cuadrícula en la pantalla "
+"siguiente"
 
 msgid "right click / double click / middle click"
 msgstr "right click / double click / middle click - clic derecho, doble, central"

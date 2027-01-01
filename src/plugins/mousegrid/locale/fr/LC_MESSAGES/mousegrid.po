@@ -33,13 +33,26 @@ msgstr "Grille"
 msgid "Grid closed"
 msgstr "Grille fermée"
 
+#, python-brace-format
+msgid "Grid on {screen}"
+msgstr "Grille sur {screen}"
+
 msgid "Holding"
 msgstr "Je maintiens"
+
+msgid "I can't find that screen."
+msgstr "Je ne trouve pas cet écran."
+
+msgid "I can't tell the screens apart."
+msgstr "Je ne peux pas distinguer les écrans."
 
 msgid "I couldn't show the grid. Is the EasySpeak extension enabled?"
 msgstr ""
 "Je n'ai pas pu afficher la grille. L'extension EasySpeak est-elle activée"
 " ?"
+
+msgid "I only see a single screen."
+msgstr "Je ne vois qu'un seul écran."
 
 msgid "Middle clicked"
 msgstr "Clic du milieu"
@@ -65,11 +78,17 @@ msgstr "click - clic gauche"
 msgid "close/cancel - hide grid"
 msgstr "close/cancel - masquer la grille"
 
+msgid "grid on laptop/external - show grid on that screen"
+msgstr "grid on laptop/external - afficher la grille sur cet écran"
+
 msgid "grid/mouse/pointer - show mouse grid"
 msgstr "grid/mouse/pointer - afficher la grille de la souris"
 
 msgid "mark - start drag, drag - end drag"
 msgstr "mark - commencer le glisser, drag - le terminer"
+
+msgid "next monitor/switch monitor - show grid on the next screen"
+msgstr "next monitor/switch monitor - afficher la grille sur l'écran suivant"
 
 msgid "right click / double click / middle click"
 msgstr "right click / double click / middle click - clic droit, double, du milieu"

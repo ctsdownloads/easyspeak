@@ -6,7 +6,9 @@ Features:
 - Drag support: "mark" to start, "drag" to end
 """
 
+import ast
 import atexit
+import json
 import logging
 import re
 import subprocess
@@ -25,6 +27,8 @@ PRIORITY = 1
 
 COMMANDS = [
     _("grid/mouse/pointer - show mouse grid"),
+    _("grid on laptop/external - show grid on that screen"),
+    _("next monitor/switch monitor - show grid on the next screen"),
     _("1-9 or chains like '3 7 5' - zoom to zone(s)"),
     _("up/down/left/right [N] - nudge position"),
     _("click - left click"),
@@ -39,10 +43,15 @@ core = None
 grid_active = False
 grid_bounds = None
 screen_size = None
+monitor = None  # index of the screen last shown, None for the primary one
 last_bounds = None
+last_screen = None  # the (monitor, screen_size) last_bounds belongs to
 drag_start = None
 
 NUDGE_AMOUNT = 20
+
+# Connectors a laptop's own panel is wired to
+BUILT_IN = ("eDP-", "LVDS-", "DSI-")
 
 # Trigger words
 GRID_TRIGGERS = {
@@ -171,7 +180,7 @@ def host_run(cmd):
 
 
 def dbus_call(method, *args):
-    """Call a method on the grid extension over D-Bus; True on success."""
+    """Call a grid extension method over D-Bus; its reply text, None on failure."""
     cmd = [
         "gdbus",
         "call",
@@ -185,31 +194,20 @@ def dbus_call(method, *args):
     ]
     cmd.extend(str(a) for a in args)
     result = host_run(cmd)
-    return result.returncode == 0
+    return result.stdout if result.returncode == 0 else None
+
+
+def parse_size(reply):
+    """Return the (width, height) in a D-Bus reply like "(1920, 1200)", or None."""
+    match = re.search(r"\((\d+),\s*(\d+)\)", reply or "")
+    return (int(match[1]), int(match[2])) if match else None
 
 
 def get_screen_size():
-    """Get screen size from GNOME Shell extension (accurate for Wayland)."""
-    result = host_run(
-        [
-            "gdbus",
-            "call",
-            "--session",
-            "--dest",
-            "org.gnome.Shell",
-            "--object-path",
-            "/org/easyspeak/Desktop",
-            "--method",
-            "org.easyspeak.Desktop.GetScreenSize",
-        ]
-    )
-
-    if result.returncode == 0:
-        # Parse output like "((1920, 1200),)"
-
-        match = re.search(r"\((\d+),\s*(\d+)\)", result.stdout)
-        if match:
-            return int(match.group(1)), int(match.group(2))
+    """Get the primary screen's size from the extension (accurate for Wayland)."""
+    size = parse_size(dbus_call("GetScreenSize"))
+    if size:
+        return size
 
     # Fallback to /sys/class/drm
     for card in [
@@ -295,6 +293,14 @@ def parse_direction(text):
     return None
 
 
+def parse_screen(text):
+    """Return the screen named in text ("next", "laptop" or "external"), or None."""
+    if re.search(r"\b(next|switch|swap) (monitor|screen|display)s?\b", text):
+        return "next"
+    match = re.search(r"\b(laptop|external)\b", text)
+    return match and match[1]
+
+
 def get_center():
     """Return the (x, y) center of the current grid cell, or None if no grid."""
     if not grid_bounds:
@@ -306,22 +312,83 @@ def get_center():
 # === Grid Operations ===
 
 
+def open_grid(core, index=None):
+    """Show the full grid on a screen, the primary one by default; True if shown.
+
+    On failure it says why, and a grid that is already open stays as it is.
+    """
+    global grid_active, grid_bounds, screen_size, monitor
+
+    if index is None:
+        size = get_screen_size()
+        reply = dbus_call("Show", *size)
+    else:
+        reply = dbus_call("ShowOnMonitor", index)
+        size = parse_size(reply)
+    if reply is None:
+        report_grid_unavailable(core)
+        return False
+    if size == (0, 0):  # unplugged since it was listed or last used
+        core.speak(_("I can't find that screen."))
+        return False
+
+    monitor, screen_size = index, size
+    grid_bounds = (0, 0, *size)
+    grid_active = True
+    logger.info("Grid shown (%sx%s)", *size)
+    return True
+
+
 def show_grid():
     """Show the full-screen grid overlay (no-op if it is already active)."""
-    global grid_active, grid_bounds, screen_size
+    if not grid_active and open_grid(core):
+        core.speak(_("Grid"))
 
-    if grid_active:
+
+def find_screen(target, screens):
+    """Return the "next", "laptop" or "external" one of screens, or None."""
+    if target == "next":
+        if len(screens) < 2:
+            return None
+        current = monitor
+        if current is None:
+            current = next((s["index"] for s in screens if s["primary"]), 0)
+        return screens[(current + 1) % len(screens)]
+    for screen in screens:
+        # Mirrored monitors share a screen, which then lists all their connectors.
+        names = screen["connector"].split()
+        built_in = any(name.startswith(BUILT_IN) for name in names)
+        if names and built_in == (target == "laptop"):
+            return screen
+    return None
+
+
+def show_on_screen(target, core):
+    """Show the grid on the "next", "laptop" or "external" screen, or say why not."""
+    reply = dbus_call("GetMonitors")
+    if reply is None:
+        report_grid_unavailable(core)
         return
 
-    screen_size = get_screen_size()
-    grid_bounds = (0, 0, screen_size[0], screen_size[1])
-
-    if dbus_call("Show", screen_size[0], screen_size[1]):
-        grid_active = True
-        core.speak(_("Grid"))
-        logger.info("Grid shown (%sx%s)", screen_size[0], screen_size[1])
+    # gdbus prints a tuple holding one quoted string, in Python's own syntax.
+    screens = json.loads(ast.literal_eval(reply)[0])
+    found = find_screen(target, screens)
+    if found:
+        if not open_grid(core, found["index"]):
+            return
+        if target == "external":
+            # Without its number, which grid mode would hear as a zone.
+            name = found["connector"].split()[0].rstrip("-0123456789")
+            core.speak(_("Grid on {screen}").format(screen=name))
+        else:
+            core.speak(_("Grid"))
+    elif len(screens) < 2:
+        # "single", not "one": grid mode would hear that as a zone.
+        core.speak(_("I only see a single screen."))
+    elif not all(s["connector"] for s in screens):
+        core.speak(_("I can't tell the screens apart."))
     else:
-        report_grid_unavailable(core)
+        core.speak(_("I can't find that screen."))
 
 
 def report_grid_unavailable(core):
@@ -338,6 +405,14 @@ def close_grid():
     """Hide the grid overlay and clear its bounds."""
     global grid_active, grid_bounds
     dbus_call("Hide")
+    grid_active = False
+    grid_bounds = None
+
+
+def leave_grid():
+    """Forget the grid an action closes, keeping its place for "again"."""
+    global grid_active, grid_bounds, last_bounds, last_screen
+    last_bounds, last_screen = grid_bounds, (monitor, screen_size)
     grid_active = False
     grid_bounds = None
 
@@ -386,7 +461,7 @@ def update_grid(zone):
 
     cx, cy = get_center()
     logger.debug("  → Zone %s: %sx%s center=(%s, %s)", zone, zone_w, zone_h, cx, cy)
-    return dbus_call("Update", new_x, new_y, zone_w, zone_h)
+    return dbus_call("Update", new_x, new_y, zone_w, zone_h) is not None
 
 
 def process_zones(zones):
@@ -403,16 +478,12 @@ def process_zones(zones):
 
 def do_click(click_type="click"):
     """Click at the current cell center and close the grid; False if no grid."""
-    global grid_bounds, grid_active, last_bounds
-
     center = get_center()
     if not center:
         return False
 
     cx, cy = center
-    last_bounds = grid_bounds
-    grid_active = False
-    grid_bounds = None
+    leave_grid()
 
     method_map = {
         "click": "Click",
@@ -421,24 +492,20 @@ def do_click(click_type="click"):
         "middle": "MiddleClick",
     }
 
-    return dbus_call(method_map.get(click_type, "Click"), cx, cy)
+    return dbus_call(method_map.get(click_type, "Click"), cx, cy) is not None
 
 
 def do_scroll(direction, count=1):
     """Scroll `count` steps at the current cell center; False if no grid."""
-    global grid_bounds, grid_active, last_bounds
-
     center = get_center()
     if not center:
         return False
 
     cx, cy = center
-    last_bounds = grid_bounds
-    grid_active = False
-    grid_bounds = None
+    leave_grid()
 
     logger.debug("  → Scroll %s x%s", direction, count)
-    return dbus_call("Scroll", cx, cy, direction, count)
+    return dbus_call("Scroll", cx, cy, direction, count) is not None
 
 
 def nudge_grid(direction, count=1):
@@ -463,7 +530,7 @@ def nudge_grid(direction, count=1):
     grid_bounds = (x, y, w, h)
     cx, cy = get_center()
     logger.debug("  → Nudge %s x%s: center=(%s, %s)", direction, count, cx, cy)
-    return dbus_call("Update", x, y, w, h)
+    return dbus_call("Update", x, y, w, h) is not None
 
 
 def start_drag():
@@ -493,7 +560,7 @@ def end_drag():
     Releases a drag started by [`start_drag`][plugins.mousegrid.start_drag].
     False if no drag is in progress or no grid is active.
     """
-    global drag_start, grid_bounds, grid_active, last_bounds
+    global drag_start
     if not drag_start:
         logger.debug("  → No drag in progress")
         return False
@@ -502,9 +569,7 @@ def end_drag():
         return False
     logger.debug("  → Drag end: %s", center)
     dbus_call("EndDrag", center[0], center[1])
-    last_bounds = grid_bounds
-    grid_active = False
-    grid_bounds = None
+    leave_grid()
     drag_start = None
     return True
 
@@ -517,33 +582,39 @@ def handle(cmd, core):
 
     Returns None for commands that don't open the grid.
     """
-    global grid_active, grid_bounds, last_bounds, screen_size
+    global grid_bounds
 
     cmd_lower = cmd.lower().strip()
     words = cmd_lower.split()
+    screen = parse_screen(cmd_lower)
 
     # "Again" - reopen at last position
-    if any(w in words for w in ["again", "repeat", "reopen"]) and last_bounds:
-        screen_size = get_screen_size()
-        if not dbus_call("Show", screen_size[0], screen_size[1]):
-            report_grid_unavailable(core)
-            return True
-        grid_bounds = last_bounds
-        grid_active = True
-        dbus_call("Update", *last_bounds)
-        core.speak(_("Grid"))
-        logger.info("Grid reopened at last position")
-        listen_for_grid_commands(core)
+    if (
+        not screen
+        and any(w in words for w in ["again", "repeat", "reopen"])
+        and last_bounds
+    ):
+        index, size = last_screen
+        if open_grid(core, index):
+            if screen_size == size:  # else another screen has taken its place
+                grid_bounds = last_bounds
+                dbus_call("Update", *last_bounds)
+            core.speak(_("Grid"))
+            logger.info("Grid reopened at last position")
+            listen_for_grid_commands(core)
         return True
 
     # Show grid
-    if (
+    if screen == "next" or (
         any(w in words for w in GRID_TRIGGERS)
         and "close" not in words
         and "hide" not in words
         and not CURSOR_SIZE_WORDS & set(words)
     ):
-        show_grid()
+        if screen:
+            show_on_screen(screen, core)
+        else:
+            show_grid()
         listen_for_grid_commands(core)
         return True
 
@@ -584,7 +655,8 @@ def _run_grid_mode(core):
         "grid",
         prompt=(
             "one two three four five six seven eight nine click double "
-            "right scroll nudge up down left right close cancel mark drag"
+            "right scroll nudge up down left right close cancel mark drag "
+            "next monitor switch screen laptop external"
         ),
         timeout=10,
         idle_timeout=30,
@@ -610,6 +682,13 @@ def _run_grid_mode(core):
             core.speak(_("Grid closed"))
             logger.info("Grid closed")
             return
+
+        # === Other screen ===
+        # Before the nudges, as "laptop" contains "top".
+        screen = parse_screen(cmd_lower)
+        if screen:
+            show_on_screen(screen, core)
+            continue
 
         # === Drag ===
         if "mark" in cmd_lower:
