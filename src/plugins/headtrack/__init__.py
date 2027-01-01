@@ -18,6 +18,7 @@ from pathlib import Path
 from easyspeak.core.i18n import translator
 from easyspeak.core.settings import Settings
 from easyspeak.core.settings_dialog import SettingsDialog, choice, slider, switch
+from easyspeak.core.tray import on_gnome
 
 logger = logging.getLogger(__name__)
 
@@ -361,8 +362,14 @@ def show_settings():
 
 
 def settings_available():
-    """Whether head tracking is installed, so its settings are worth offering."""
-    return all(importlib.util.find_spec(name) for name in ("cv2", "sixdrepnet"))
+    """Whether head tracking is installed and works here, so its settings are of use.
+
+    It moves the cursor through the EasySpeak extension, which runs only in GNOME
+    Shell.
+    """
+    return on_gnome() and all(
+        importlib.util.find_spec(name) for name in ("cv2", "sixdrepnet")
+    )
 
 
 def open_settings():

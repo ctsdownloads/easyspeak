@@ -1511,12 +1511,21 @@ def test_always_showing_the_window_is_set_by_voice(
 
 def test_settings_are_offered_only_where_head_tracking_is_installed(monkeypatch):
     installed = {"cv2", "sixdrepnet"}
+    monkeypatch.setattr(headtrack, "on_gnome", lambda: True)
     monkeypatch.setattr(
         headtrack.importlib.util, "find_spec", lambda name: name in installed or None
     )
     assert headtrack.settings_available() is True
 
     installed.discard("sixdrepnet")
+    assert headtrack.settings_available() is False
+
+
+def test_settings_arent_offered_outside_gnome(monkeypatch):
+    """Head tracking can't move the cursor there yet, e.g. on KDE Plasma."""
+    monkeypatch.setattr(headtrack, "on_gnome", lambda: False)
+    monkeypatch.setattr(headtrack.importlib.util, "find_spec", lambda name: True)
+
     assert headtrack.settings_available() is False
 
 
