@@ -857,6 +857,34 @@ def test_run_tracking_reports_a_model_that_fails_to_load(mock_core, monkeypatch)
     mock_core.speak.assert_not_called()
 
 
+def test_run_tracking_loads_the_model_of_the_head_tracking_pack(
+    mock_core, tmp_path, monkeypatch
+):
+    """With the head tracking pack installed, the model comes from it, not the web."""
+    monkeypatch.setattr(headtrack, "core", mock_core)
+    monkeypatch.setattr(headtrack, "MODELS_DIR", tmp_path)
+    (tmp_path / "headtrack").mkdir()
+    (tmp_path / "headtrack" / "model.pth").touch()
+    headtrack.tracking_active = True
+    loader = Mock(SixDRepNet=Mock(side_effect=RuntimeError("stop here")))
+
+    with patch.dict("sys.modules", {"cv2": Mock(), "sixdrepnet": loader}):
+        headtrack.run_tracking()
+
+    loader.SixDRepNet.assert_called_once_with(
+        gpu_id=-1, dict_path=str(tmp_path / "headtrack" / "model.pth")
+    )
+
+
+def test_without_the_head_tracking_pack_the_model_is_downloaded(
+    tmp_path, monkeypatch
+):
+    """An empty model path tells SixDRepNet to download its model."""
+    monkeypatch.setattr(headtrack, "MODELS_DIR", tmp_path)
+
+    assert headtrack.model_file() == ""
+
+
 def test_run_tracking_reports_a_library_whose_own_import_fails(
     mock_core, readlog, monkeypatch
 ):

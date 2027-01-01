@@ -25,6 +25,10 @@ bundled CPython, the build-container image, and nfpm. Its consumers:
 - `packaging/stage-lang.sh` — downloads the speech models for each
   `easyspeak-lang-*` package; Piper files are checksum-verified with
   `sha256sum`, the Whisper model by its pinned revision.
+- `packaging/stage-plugin.sh` — installs a plugin pack's libraries at their
+  `uv.lock` versions for the bundled CPython, built with the app and at its
+  version, and downloads its model,
+  checksum-verified against the hand-written `[plugin.<code>.files]` table.
 - `packaging/stage-bundle.sh` — materialises the pinned standalone CPython.
 - `packaging/build-in-docker.sh` — pulls the pinned build-container image and
   nfpm release, and reads each language pack's `version` to stamp its package.

@@ -1,0 +1,45 @@
+# nfpm config — head tracking for EasySpeak: the libraries it runs on (PyTorch,
+# OpenCV, sixdrepnet, ...) and the 6DRepNet head pose model, built from the tree
+# staged by `packaging/stage-plugin.sh headtrack`. Its libraries are built for
+# the application's bundle, so it is built with it and needs that very version.
+#   VERSION=1.2.3 nfpm package -f packaging/nfpm-plugin-headtrack.yaml -p deb
+#   VERSION=1.2.3 nfpm package -f packaging/nfpm-plugin-headtrack.yaml -p rpm
+name: easyspeak-plugin-headtrack
+arch: amd64
+platform: linux
+version: ${VERSION}
+section: utils
+priority: optional
+maintainer: Matt Hartley <matt@matthartley.com>
+description: |
+  Head tracking for EasySpeak: move the mouse cursor by turning your head in
+  front of a webcam. Brings the libraries it runs on, PyTorch and OpenCV among
+  them, under /opt/easyspeak/plugins/headtrack, and the 6DRepNet head pose model
+  (MIT), under /opt/easyspeak/models/headtrack. Works in GNOME Shell.
+vendor: EasySpeak
+homepage: https://github.com/ctsdownloads/easyspeak
+license: MIT
+
+contents:
+- src: ./dist/stage-plugin-headtrack/opt/easyspeak/plugins/headtrack
+  dst: /opt/easyspeak/plugins/headtrack
+- src: ./dist/stage-plugin-headtrack/opt/easyspeak/models/headtrack
+  dst: /opt/easyspeak/models/headtrack
+- src: ./dist/stage-plugin-headtrack/opt/easyspeak/venv
+  dst: /opt/easyspeak/venv
+- src: ./packaging/copyright-plugin-headtrack
+  dst: /usr/share/doc/easyspeak-plugin-headtrack/copyright
+- src: ./LICENSES/MIT.txt
+  dst: /usr/share/doc/easyspeak-plugin-headtrack/MIT.txt
+
+overrides:
+  deb:
+    depends:
+    - easyspeak (= ${VERSION})
+    - libgl1                 # OpenCV links libGL.so.1
+    - libxcb1                # and libxcb.so.1
+  rpm:
+    depends:
+    - easyspeak = ${VERSION}
+    - libGL.so.1()(64bit)
+    - libxcb.so.1()(64bit)

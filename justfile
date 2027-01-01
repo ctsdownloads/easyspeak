@@ -179,9 +179,14 @@ check-lang-packages: (package-lang)
 check-stt-packages: (package-stt)
     bash tests/packaging/test_stt.sh
 
+# Build the head tracking pack with the app and verify its version, libraries and model
+[group('release')]
+check-headtrack-package: (package-app)
+    bash tests/packaging/test_headtrack.sh
+
 # Build the app and every pack once each (just dedupes), check them all
 [group('release')]
-check-distro-packages: check-deb-package check-rpm-package check-lang-packages check-stt-packages
+check-distro-packages: check-deb-package check-rpm-package check-headtrack-package check-lang-packages check-stt-packages
 
 # Build the wheel and sdist, then verify their contents
 [group('release')]
@@ -274,7 +279,7 @@ stage-bundle:
 stage-lang code:
     bash packaging/stage-lang.sh {{ code }}
 
-# Build the application .deb and .rpm in a clean ubuntu container -> ./dist
+# Build the application and head tracking .deb and .rpm in a clean ubuntu container -> ./dist
 [group('packaging')]
 package-app version='0.0.0':
     bash packaging/build-in-docker.sh {{ version }}

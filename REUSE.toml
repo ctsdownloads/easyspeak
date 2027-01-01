@@ -16,6 +16,12 @@ SPDX-FileCopyrightText = "2026 Matt Hartley and the EasySpeak contributors"
 SPDX-License-Identifier = "CC-BY-4.0"
 
 [[annotations]]
+path = "packaging/copyright-plugin-headtrack"
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Matt Hartley and the EasySpeak contributors"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
 path = "tests/unit/core/dbus-introspect.dtd"
 precedence = "override"
 SPDX-FileCopyrightText = "2005 David A. Wheeler"

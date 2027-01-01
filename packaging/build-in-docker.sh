@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Build the EasySpeak application .deb and .rpm locally inside a clean
-# ubuntu:24.04 container (mirrors the GitHub `release.yml` runner). Handy on
+# Build the EasySpeak application .deb and .rpm, and those of its head tracking
+# pack, locally inside a clean ubuntu:24.04 container (mirrors the GitHub
+# `release.yml` runner). Handy on
 # NixOS, where the bundle's standalone CPython/manylinux wheels can't run on the
 # host. Language packs build separately, without a compiler or CPython bundle —
 # see packaging/build-lang-in-docker.sh. Outputs to ./dist.
@@ -25,7 +26,7 @@ docker run --rm \
   "$IMAGE" bash -euo pipefail -c '
     export DEBIAN_FRONTEND=noninteractive
     apt-get update -qq
-    apt-get install -y -qq build-essential portaudio19-dev curl ca-certificates xz-utils >/dev/null
+    apt-get install -y -qq build-essential portaudio19-dev curl ca-certificates xz-utils libgl1 libxcb1 libglib2.0-0t64 >/dev/null
     curl -LsSf https://astral.sh/uv/install.sh | sh >/dev/null 2>&1
     export PATH="$HOME/.local/bin:$PATH"
 
@@ -42,8 +43,17 @@ docker run --rm \
     nfpm package -f packaging/nfpm.yaml -p deb -t /out
     nfpm package -f packaging/nfpm.yaml -p rpm -t /out
 
-    chmod a+rw /out/easyspeak_*_amd64.deb /out/easyspeak-*.x86_64.rpm
+    # The head tracking pack, built for this bundle: it is checked by loading
+    # the model with the bundled Python, as the installed packages would.
+    bash packaging/stage-plugin.sh headtrack
+    cp -a dist/stage-plugin-headtrack/opt/easyspeak/. /opt/easyspeak/
+    bash tests/packaging/test_headtrack_loads.sh /opt/easyspeak
+    nfpm package -f packaging/nfpm-plugin-headtrack.yaml -p deb -t /out
+    nfpm package -f packaging/nfpm-plugin-headtrack.yaml -p rpm -t /out
+
+    chmod a+rw /out/easyspeak_*_amd64.deb /out/easyspeak-*.x86_64.rpm \
+      /out/easyspeak-plugin-headtrack_*_amd64.deb
   '
 
 echo "built:"
-ls -lh "$REPO_ROOT"/dist/easyspeak_*_amd64.deb "$REPO_ROOT"/dist/easyspeak-*.x86_64.rpm
+ls -lh "$REPO_ROOT"/dist/easyspeak_*_amd64.deb "$REPO_ROOT"/dist/easyspeak-plugin-headtrack_*_amd64.deb "$REPO_ROOT"/dist/easyspeak-*.x86_64.rpm
