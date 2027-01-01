@@ -210,13 +210,15 @@ uv run --extra head-tracking easyspeak
 ```
 
 With a plain `pip` virtual environment, install the extra before running
-`easyspeak`:
+`easyspeak`. PyTorch's CPU-only index spares you several GB of NVIDIA CUDA
+libraries, which head tracking doesn't use:
 
 ```bash
-pip install '.[head-tracking]'
+pip install --extra-index-url https://download.pytorch.org/whl/cpu '.[head-tracking]'
 ```
 
-The `head-tracking` extra pulls in `sixdrepnet` and `opencv-python`.
+The `head-tracking` extra pulls in `sixdrepnet`, `opencv-python` and PyTorch.
+uv takes PyTorch from the CPU-only index by itself.
 
 [gh:releases]: https://github.com/ctsdownloads/easyspeak/releases
 [gh:releases:lang]: https://github.com/ctsdownloads/easyspeak/releases?q=lang

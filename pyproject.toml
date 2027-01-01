@@ -80,6 +80,10 @@ docs = [
 head-tracking = [
   "opencv-python>=4.13.0.90",
   "sixdrepnet>=0.1.6",
+  # Listed so uv takes them from the CPU-only index below (head tracking runs
+  # on the CPU), instead of PyPI's build with several GB of CUDA libraries.
+  "torch>=2.16",
+  "torchvision>=0.29",
 ]
 integration = [
   "pytest>=8",
@@ -225,3 +229,12 @@ local_scheme = "no-local-version"
 required-environments = [
   "sys_platform == 'linux' and platform_machine == 'x86_64'",
 ]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = {index = "pytorch-cpu"}
+torchvision = {index = "pytorch-cpu"}
