@@ -137,6 +137,9 @@ msgstr "La fotocamera vede solo buio."
 msgid "The camera stopped sending pictures."
 msgstr "La fotocamera non invia più immagini."
 
+msgid "The camera's pictures arrive damaged."
+msgstr "Le immagini della fotocamera arrivano danneggiate."
+
 msgid "The cursor leaves a track."
 msgstr "Il cursore lascia una scia."
 
@@ -164,6 +167,9 @@ msgstr "C'è una sola fotocamera."
 
 msgid "Tracking"
 msgstr "Tracciamento attivo"
+
+msgid "Try another cable or USB port."
+msgstr "Prova un altro cavo o un'altra porta USB."
 
 msgid "always show, don't always show - open the settings window on every start"
 msgstr ""

@@ -25,6 +25,7 @@ def no_cameras(tmp_path, monkeypatch):
 
 
 REAL_MONITORS = headtrack.monitors
+DAMAGED = object()
 REAL_DBUS_CALL = headtrack.dbus_call
 
 
@@ -1458,7 +1459,8 @@ def track(
 
     `cameras_seen`, when given, collects the device numbers opened, and the user
     switches to camera 2 after the first frame, unless `meanwhile` runs before
-    each picture instead. A pose of None is a picture the camera failed to send.
+    each picture instead. A pose of None is a picture the camera failed to send,
+    and `DAMAGED` one that arrived damaged.
     """
     frames = iter(predictions)
     cap = Mock()
@@ -1474,6 +1476,8 @@ def track(
         except StopIteration:
             headtrack.stop_event.set()
             return False, None
+        if pose is DAMAGED:
+            return True, None
         return pose is not None, pose
 
     cap.read.side_effect = read
@@ -1505,6 +1509,17 @@ def track(
 
 # Calibrate looking ahead, then turn right step by step to 19 degrees.
 TURN_RIGHT = [(0.0, 0.0)] * 10 + [(0.0, -float(turn)) for turn in range(1, 20)]
+
+
+def test_damaged_pictures_are_left_out_of_tracking(monkeypatch):
+    """They'd throw the cursor off; most of them damaged, the user is told."""
+    reported = Mock()
+    monkeypatch.setattr(headtrack, "report_damage", reported)
+    clean = track(TURN_RIGHT, (1920, 1080), monkeypatch)
+    damaged = [pose for turn in TURN_RIGHT for pose in (DAMAGED, turn)]
+
+    assert track(damaged, (1920, 1080), monkeypatch) == clean
+    assert reported.call_count == len(TURN_RIGHT)
 
 
 def test_the_cursor_travels_the_same_share_of_any_screen(monkeypatch):
@@ -1742,6 +1757,8 @@ def show_camera(monkeypatch, window, frames, meanwhile=None, sleep=None):
         if meanwhile and len(pictures) == len(frames) - 1:
             meanwhile()
         frame = pictures.pop(0)
+        if frame is DAMAGED:
+            return True, None
         return frame is not None, frame
 
     cv2 = Mock()
@@ -1761,6 +1778,17 @@ def test_the_camera_shows_until_the_window_closes(monkeypatch, window, two_camer
     show_camera(monkeypatch, window, ["frame"] * 5)
 
     assert window.show_picture.call_count == 5
+
+
+def test_damaged_pictures_are_not_shown(monkeypatch, window, two_cameras):
+    """They'd show as stripes; most of them damaged, the user is told."""
+    reported = Mock()
+    monkeypatch.setattr(headtrack, "report_damage", reported)
+
+    show_camera(monkeypatch, window, ["frame", DAMAGED, DAMAGED, "frame"])
+
+    assert window.show_picture.call_count == 2
+    assert reported.call_count == 2
 
 
 def test_the_camera_picked_in_the_window_shows(monkeypatch, window, two_cameras):
@@ -1794,6 +1822,21 @@ def test_the_camera_shown_before_tracking_reports_trouble(
         "The camera stopped sending pictures",
     ]
     window.show_picture.assert_not_called()
+
+
+def test_dark_pictures_among_damaged_ones_are_no_darkness(
+    monkeypatch, window, two_cameras
+):
+    """The few that arrive whole are often the darkest, as they're the smallest.
+
+    A closed lid, though, sends dark pictures in a row.
+    """
+    monkeypatch.setattr(headtrack, "is_dark", lambda frame: True)
+    monkeypatch.setattr(headtrack, "report_damage", Mock())
+
+    show_camera(monkeypatch, window, ["frame", DAMAGED] * headtrack.TROUBLE_FRAMES)
+
+    window.show_notice.assert_not_called()
 
 
 def test_a_camera_plugged_in_shows_at_once(monkeypatch, window, tmp_path):
@@ -2048,6 +2091,19 @@ def test_a_covered_camera_is_reported(monkeypatch, window, two_cameras):
     )
 
 
+def test_a_camera_sending_damaged_pictures_is_not_dark(
+    monkeypatch, window, two_cameras
+):
+    """Dark pictures among damaged ones don't say that the camera is covered."""
+    monkeypatch.setattr(headtrack, "is_dark", lambda frame: True)
+    monkeypatch.setattr(headtrack, "report_damage", Mock())
+    frames = [pose for turn in TURN_RIGHT for pose in (turn, DAMAGED)]
+
+    track(frames * 2, (1920, 1080), monkeypatch)
+
+    window.show_notice.assert_not_called()
+
+
 def test_a_camera_that_stops_sending_pictures(
     monkeypatch, window, readlog, two_cameras
 ):
@@ -2113,16 +2169,182 @@ def test_trouble_with_the_window_unable_to_open(monkeypatch, window):
     window.show_notice.assert_not_called()
 
 
-def test_the_camera_sends_compressed_pictures():
-    """Uncompressed ones can overwhelm a USB 2 hub and arrive scrambled."""
-    cv2 = Mock()
+@pytest.mark.parametrize("compressed", [True, False])
+def test_the_camera_sends_compressed_pictures(compressed):
+    """Uncompressed ones can overwhelm a USB 2 hub and arrive scrambled.
 
-    cap = headtrack.open_camera(cv2, 4)
+    Compressed ones are checked, unless the camera can't send them.
+    """
+    cv2 = Mock()
+    cap = cv2.VideoCapture.return_value
+    cap.get.return_value = cv2.VideoWriter_fourcc.return_value if compressed else 0
+
+    camera = headtrack.open_camera(cv2, 4)
 
     cv2.VideoCapture.assert_called_once_with(4)
     cv2.VideoWriter_fourcc.assert_called_once_with("M", "J", "P", "G")
     first = cap.set.call_args_list[0].args
     assert first == (cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc.return_value)
+    assert bool(camera.compressed) is compressed
+
+
+# A quantization table that holds what looks like a restart marker, and a scan.
+TABLE = b"\xff\xdb\x00\x06\x00\xff\xd1\x10"
+SCAN = b"\xff\xda\x00\x04\x01\x02"
+
+
+def jpeg(*markers, header=TABLE + SCAN, end=b"\xff\xd9"):
+    """A JPEG image with restart markers `markers`, as a camera might send it."""
+    intervals = b"".join(b"data\xff\x00" + bytes([0xFF, 0xD0 + m]) for m in markers)
+    return b"\xff\xd8" + header + intervals + b"data" + end
+
+
+@pytest.mark.parametrize(
+    ("data", "whole"),
+    [
+        (jpeg(0, 1, 2), True),
+        (jpeg(*range(8), 0, 1), True),
+        (jpeg(), True),
+        (jpeg(0, 1, end=b"\xff\xd9\0\0"), True),
+        (jpeg(0, 2, 3), False),
+        (jpeg(1, 2), False),
+        (jpeg(0, 1, end=b""), False),
+        (jpeg(0, 1)[2:], False),
+        (jpeg(0, 1, header=b"\xff" + TABLE + SCAN), True),
+        (jpeg(0, 1, header=TABLE), False),
+        (jpeg(0, 1, header=b"\xff\xdb\x00\x00" + SCAN), False),
+    ],
+    ids=[
+        "whole",
+        "markers wrap",
+        "no markers",
+        "padded",
+        "gap",
+        "start lost",
+        "cut short",
+        "no start",
+        "filled",
+        "no scan",
+        "bad length",
+    ],
+)
+def test_whole_jpeg(data, whole):
+    """A piece lost on the way leaves a gap in the markers, or an end missing."""
+    assert headtrack.whole_jpeg(data) is whole
+
+
+def camera_sending(*pictures, compressed=True):
+    """A camera whose pictures come as JPEG bytes in `pictures`, None failing."""
+    frames = [
+        (False, None) if data is None else (True, np.frombuffer(data, np.uint8))
+        for data in pictures
+    ]
+    cv2 = Mock(**{"imdecode.return_value": "picture"})
+    cap = Mock(**{"read.side_effect": frames, "set.return_value": True})
+    return headtrack.Camera(cv2, cap, compressed)
+
+
+def test_a_whole_picture_is_unpacked():
+    camera = camera_sending(jpeg(0, 1))
+
+    assert camera.read() == (True, "picture")
+
+
+def test_a_damaged_picture_is_left_out():
+    """OpenCV would unpack what's there and fill in the rest, as stripes."""
+    camera = camera_sending(jpeg(0, 2))
+
+    assert camera.read() == (True, None)
+    assert not camera.cv2.imdecode.called
+
+
+def test_a_picture_that_fails_to_unpack_is_damaged():
+    camera = camera_sending(jpeg(0, 1))
+    camera.cv2.imdecode.return_value = None
+
+    assert camera.read() == (True, None)
+    assert camera.damaged == 1
+
+
+def test_a_failed_read_stays_one():
+    assert camera_sending(None).read() == (False, None)
+
+
+def test_uncompressed_pictures_pass_as_they_are():
+    camera = camera_sending(b"raw", compressed=False)
+
+    ret, frame = camera.read()
+
+    assert ret
+    assert frame.tobytes() == b"raw"
+
+
+def test_the_camera_delegates_to_opencv():
+    camera = camera_sending()
+
+    assert camera.isOpened() is camera.cap.isOpened.return_value
+    camera.release()
+    camera.cap.release.assert_called_once_with()
+
+
+@pytest.mark.parametrize(
+    ("damaged", "reported"),
+    [(headtrack.TROUBLE_FRAMES // 2 + 1, True), (headtrack.TROUBLE_FRAMES // 2, False)],
+)
+def test_mostly_damaged_pictures_are_reported_while_they_last(damaged, reported):
+    """A few damaged pictures happen; most of them point to a bad connection."""
+    whole = headtrack.TROUBLE_FRAMES - damaged
+    pictures = [jpeg(0, 2)] * damaged + [jpeg(0, 1)] * whole
+    camera = camera_sending(*pictures * 2)
+
+    for _ in range(headtrack.TROUBLE_FRAMES - 1):
+        camera.read()
+        assert not camera.mostly_damaged()
+    camera.read()
+    first = camera.mostly_damaged()
+    for _ in range(headtrack.TROUBLE_FRAMES):
+        camera.read()
+
+    assert first is reported
+    assert camera.mostly_damaged() is reported
+
+
+@pytest.mark.parametrize("mostly", [True, False])
+def test_damage_is_reported_with_a_remedy(monkeypatch, mostly):
+    trouble = Mock()
+    monkeypatch.setattr(headtrack, "report_trouble", trouble)
+    camera = Mock(reported=False, **{"mostly_damaged.return_value": mostly})
+
+    headtrack.report_damage(camera)
+
+    if mostly:
+        trouble.assert_called_once_with(
+            "The camera's pictures arrive damaged.", "Try another cable or USB port."
+        )
+    else:
+        trouble.assert_not_called()
+
+
+@pytest.mark.parametrize("window_open", [True, False])
+def test_the_damage_notice_shows_again_while_it_lasts(
+    monkeypatch, window, two_cameras, window_open
+):
+    """A whole picture takes it away; the log and a closed window hear it once."""
+    trouble = Mock()
+    monkeypatch.setattr(headtrack, "report_trouble", trouble)
+    window.is_open.return_value = window_open
+    camera = Mock(reported=False, **{"mostly_damaged.return_value": True})
+
+    headtrack.report_damage(camera)
+    headtrack.report_damage(camera)
+
+    trouble.assert_called_once()
+    notice = (
+        "The camera's pictures arrive damaged. Try another cable or USB port. "
+        "Or pick another camera below."
+    )
+    shown = [call.args[0] for call in window.show_notice.call_args_list]
+    assert shown == ([notice] if window_open else [])
 
 
 @patch.object(headtrack, "get_screen_size", return_value=(1920, 1080))
