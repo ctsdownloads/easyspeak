@@ -17,6 +17,7 @@ from pathlib import Path
 import numpy as np
 import pyaudio
 
+from . import conversation
 from .about import app_version
 from .config import (
     COMMAND_LANGUAGE,
@@ -137,6 +138,7 @@ class EasySpeak:
         # modal mode, so the request survives the unwind back to the main loop.
         self.exit_requested = False
         self.last_misunderstand_time = 0
+        self.last_reply_time = 0
         self.require_wake_word = REQUIRE_WAKE_WORD
         # Persistent text-to-speech pipeline (piper -> audio player) so the
         # voice model is loaded only once.
@@ -334,7 +336,11 @@ class EasySpeak:
         to it. A plugin that raises doesn't stop the others from trying the
         command. If none takes it, the command was understood but carrying it
         out broke, so the user hears an apology rather than "I didn't
-        understand". Returns False to exit.
+        understand". Small talk that no plugin takes gets a short reply or
+        passes in silence. A command wrapped in it is tried again, first
+        without the small talk before it, as in "okay, search for thank you",
+        then without it on both sides, as in "okay, scroll down, thanks".
+        Returns False to exit.
         """
         cmd = strip_wake_words(cmd).lower()
         self.unrecognized = False
@@ -342,6 +348,24 @@ class EasySpeak:
         if not cmd:
             return True
 
+        for command in (cmd, *conversation.commands_in(cmd)):
+            result = self._offer(command, skip)
+            if result is not None:
+                return result
+        if conversation.is_small_talk(cmd):
+            self.misunderstand_count = 0
+            self.help_shown = False
+            self._answer_small_talk(cmd)
+        else:
+            self._report_not_understood()
+        return True
+
+    def _offer(self, cmd, skip):
+        """Hand `cmd` to the plugins; None when none of them takes it.
+
+        Otherwise what `route_command` returns: False to exit, True to go on,
+        including after a plugin failed to carry the command out.
+        """
         failed = False
         for plugin in self.plugins:
             if skip == plugin.NAME:
@@ -363,8 +387,24 @@ class EasySpeak:
             self.help_shown = False
             self.speak(_("Sorry, something went wrong with that command."))
             return True
-        self._report_not_understood()
-        return True
+        return None
+
+    def _answer_small_talk(self, cmd):
+        """Reply to thanks, a greeting or "how are you"; let other small talk pass.
+
+        No reply comes within MISUNDERSTAND_GRACE of the last one: what is heard
+        then is almost always the open mic transcribing that reply, and "I'm
+        fine, thanks" heard back would otherwise get "You're welcome".
+        """
+        now = time.time()
+        answer = None
+        if now - self.last_reply_time >= MISUNDERSTAND_GRACE:
+            answer = conversation.reply(cmd)
+        if answer is None:
+            logger.info("💬 Small talk: %s", cmd)
+            return
+        self.last_reply_time = now
+        self.speak(answer)
 
     def _report_not_understood(self):
         """Give gentle spoken feedback that no plugin matched the command.

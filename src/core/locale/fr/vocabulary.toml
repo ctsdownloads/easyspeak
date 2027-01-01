@@ -16,3 +16,19 @@ dix = 10
 
 [commands]
 prompt = ["numéros", "défiler", "clic", "ouvre", "ferme", "retour", "avant", "volume", "luminosité", "stop"]
+
+# Petites paroles, qui ne sont pas des commandes : EasySpeak en tire une
+# commande, comme dans « d'accord, défile vers le bas, merci ». Les hésitations
+# ne veulent rien dire ; les autres mots ne sont de petites paroles que seuls ou
+# autour d'une commande.
+[conversation]
+hesitation = ["euh", "heu", "euhm", "hum", "hmm", "mmh"]
+acknowledgement = ["oui", "ouais", "ok", "okay", "d'accord", "bien", "très bien", "parfait", "je vois", "je comprends", "compris", "voilà", "ah bon", "ah", "oh", "bon", "ben", "bah", "alors", "super", "je vais bien", "ça va bien", "tout va bien"]
+courtesy = ["s'il te plaît", "s'il vous plaît", "de rien", "je vous en prie", "avec plaisir", "il n'y a pas de quoi", "pas de quoi"]
+# Les remerciements, les salutations et « ça va » ont une courte réponse, le
+# reste passe en silence.
+thanks = ["merci", "merci beaucoup"]
+greeting = ["bonjour", "coucou"]
+afternoon = ["bon après-midi"]
+evening = ["bonsoir"]
+wellbeing = ["comment ça va", "ça va", "comment vas-tu", "comment allez-vous"]
