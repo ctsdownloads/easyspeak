@@ -28,6 +28,11 @@ const DBUS_INTERFACE = `
       <arg type="i" direction="in" name="width"/>
       <arg type="i" direction="in" name="height"/>
     </method>
+    <method name="ShowOnMonitor">
+      <arg type="i" direction="in" name="index"/>
+      <arg type="i" direction="out" name="width"/>
+      <arg type="i" direction="out" name="height"/>
+    </method>
 
     <!-- Mouse control -->
     <method name="Click">
@@ -107,6 +112,9 @@ const DBUS_INTERFACE = `
     </method>
 
     <!-- Screen info -->
+    <method name="GetMonitors">
+      <arg type="s" direction="out" name="json"/>
+    </method>
     <method name="GetScreenSize">
       <arg type="i" direction="out" name="width"/>
       <arg type="i" direction="out" name="height"/>
@@ -172,6 +180,7 @@ export default class EasySpeakGridExtension extends Extension {
             Show: () => this._grid.show(),
             Hide: () => this._grid.hide(),
             Update: (x, y, width, height) => this._grid.update(x, y, width, height),
+            ShowOnMonitor: (index) => this._grid.showOnMonitor(index),
 
             // Mouse
             Click: (x, y) => this._grid.click(x, y),
@@ -212,6 +221,7 @@ export default class EasySpeakGridExtension extends Extension {
             GetCurrentWorkspace: () => this._winMgr.getCurrentWorkspace(),
 
             // Screen info
+            GetMonitors: () => this._grid.getMonitors(),
             GetScreenSize: () => this._grid.getScreenSize(),
 
             // Panel indicator

@@ -13,6 +13,7 @@ import {
     gridGeometry,
     dragPath,
     localToStageCoordinates,
+    monitorsToJson,
 } from './extension-helpers.js';
 
 // A drag is a journey, not a jump. GTK begins one only after the pointer travels
@@ -52,15 +53,17 @@ export class GridOverlay {
         return clampToWorkArea(x, y, w, h, this.workArea);
     }
 
+    // Local to the grid's screen while the grid is visible, else to the primary.
+    // The container sits at its screen's origin and is gone after hide(), so
+    // callers must look the point up before hiding.
     _getStagePoint(x, y) {
-        const monitor = Main.layoutManager.primaryMonitor;
-        return localToStageCoordinates(x, y, monitor);
+        return localToStageCoordinates(x, y,
+            this.container ?? Main.layoutManager.primaryMonitor);
     }
 
-    show() {
+    show(monitor = Main.layoutManager.primaryMonitor) {
         if (this.container) this.hide();
 
-        const monitor = Main.layoutManager.primaryMonitor;
         // Use monitor's actual dimensions, ignore what Python sends
         this.screenW = monitor.width;
         this.screenH = monitor.height;
@@ -79,6 +82,20 @@ export class GridOverlay {
         Main.uiGroup.add_child(this.container);
 
         log(`EasySpeak: Grid shown ${this.screenW}x${this.screenH} at (${monitor.x},${monitor.y})`);
+    }
+
+    showOnMonitor(index) {
+        const monitor = Main.layoutManager.monitors[index];
+        if (!monitor) return [0, 0];
+        this.show(monitor);
+        return [monitor.width, monitor.height];
+    }
+
+    getMonitors() {
+        const { monitors, primaryIndex } = Main.layoutManager;
+        // Extensions can only read the logical monitors from GNOME 49 on.
+        const logicalMonitors = global.backend.get_monitor_manager().get_logical_monitors?.();
+        return monitorsToJson(monitors, primaryIndex, logicalMonitors);
     }
 
     getScreenSize() {
@@ -142,7 +159,9 @@ export class GridOverlay {
     }
 
     moveTo(x, y) {
-        const { stageX, stageY } = this._getStagePoint(x, y);
+        // Always the primary: head tracking moves the pointer with the grid open too.
+        const { stageX, stageY } =
+            localToStageCoordinates(x, y, Main.layoutManager.primaryMonitor);
         const pointer = this._getPointer();
         pointer.notify_absolute_motion(GLib.get_monotonic_time(), stageX, stageY);
     }
@@ -162,11 +181,14 @@ export class GridOverlay {
 
     endDrag(x, y) {
         if (!this._dragging) return;
-        const { stageX, stageY } = this._getStagePoint(x, y);
+        const [sx, sy] = this._dragOrigin;
+        // With the grid gone x, y have no screen to be local to: release where pressed.
+        const { stageX, stageY } = this.container
+            ? this._getStagePoint(x, y)
+            : { stageX: sx, stageY: sy };
         this.hide();
         this._cancelDragTimers();
 
-        const [sx, sy] = this._dragOrigin ?? [stageX, stageY];
         const path = dragPath(sx, sy, stageX, stageY, DRAG_STEPS);
         const pointer = this._getPointer();
         let step = 0;
