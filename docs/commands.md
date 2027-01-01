@@ -38,6 +38,8 @@ Chain numbers to go faster: **"3 6 3"** zooms three times at once.
 | Command | Action |
 |---------|--------|
 | grid | Show grid |
+| grid on laptop, grid on external | Show grid on that screen |
+| next monitor, switch monitor | Show grid on the next screen |
 | 1-9 | Zoom to zone |
 | 3 7 5 | Chain zones |
 | click | Left click |

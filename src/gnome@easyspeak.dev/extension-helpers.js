@@ -14,6 +14,18 @@ export function localToStageCoordinates(localX, localY, monitor) {
     };
 }
 
+// Describe the connected screens as JSON. `connector` lists every connector on
+// the screen, separated by spaces: mirrored monitors share one screen. It is
+// empty when the shell doesn't provide the logical monitors.
+export function monitorsToJson(monitors, primaryIndex, logicalMonitors) {
+    return JSON.stringify(monitors.map(({ index, x, y, width, height }) => ({
+        index, x, y, width, height,
+        primary: index === primaryIndex,
+        connector: logicalMonitors?.[index]?.get_monitors()
+            .map((monitor) => monitor.get_connector()).join(' ') ?? '',
+    })));
+}
+
 // Interpolate the pointer path for a drag, from the press point to the drop
 // point, as `steps` positions ending exactly on the target.
 //

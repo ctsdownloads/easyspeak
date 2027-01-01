@@ -36,13 +36,26 @@ msgstr "Raster"
 msgid "Grid closed"
 msgstr "Raster geschlossen"
 
+#, python-brace-format
+msgid "Grid on {screen}"
+msgstr "Raster auf {screen}"
+
 msgid "Holding"
 msgstr "Halte"
+
+msgid "I can't find that screen."
+msgstr "Ich finde diesen Bildschirm nicht."
+
+msgid "I can't tell the screens apart."
+msgstr "Ich kann die Bildschirme nicht unterscheiden."
 
 msgid "I couldn't show the grid. Is the EasySpeak extension enabled?"
 msgstr ""
 "Ich konnte das Raster nicht anzeigen. Ist die EasySpeak-Erweiterung "
 "aktiviert?"
+
+msgid "I only see a single screen."
+msgstr "Ich sehe nur einen Bildschirm."
 
 msgid "Middle clicked"
 msgstr "Mittelklick"
@@ -68,11 +81,17 @@ msgstr "click - Linksklick"
 msgid "close/cancel - hide grid"
 msgstr "close/cancel - Raster ausblenden"
 
+msgid "grid on laptop/external - show grid on that screen"
+msgstr "grid on laptop/external - Raster auf diesem Bildschirm anzeigen"
+
 msgid "grid/mouse/pointer - show mouse grid"
 msgstr "grid/mouse/pointer - Mausraster anzeigen"
 
 msgid "mark - start drag, drag - end drag"
 msgstr "mark - Ziehen beginnen, drag - Ziehen beenden"
+
+msgid "next monitor/switch monitor - show grid on the next screen"
+msgstr "next monitor/switch monitor - Raster auf dem nächsten Bildschirm anzeigen"
 
 msgid "right click / double click / middle click"
 msgstr "right click / double click / middle click - Rechts-, Doppel-, Mittelklick"

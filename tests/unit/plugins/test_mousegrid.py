@@ -1,9 +1,11 @@
 """Tests for the mousegrid plugin module."""
 
 import importlib
+import json
 from unittest.mock import Mock, patch
 
 import pytest
+from easyspeak.core.i18n import translator
 
 mousegrid_plugin = importlib.import_module("easyspeak.plugins.mousegrid")
 
@@ -15,7 +17,9 @@ def reset_mousegrid_state():
     mousegrid_plugin.grid_active = False
     mousegrid_plugin.grid_bounds = None
     mousegrid_plugin.screen_size = None
+    mousegrid_plugin.monitor = None
     mousegrid_plugin.last_bounds = None
+    mousegrid_plugin.last_screen = None
     mousegrid_plugin.drag_start = None
     mousegrid_plugin.last_maybe_meant = None
     mousegrid_plugin.declined = False
@@ -26,7 +30,9 @@ def reset_mousegrid_state():
     mousegrid_plugin.grid_active = False
     mousegrid_plugin.grid_bounds = None
     mousegrid_plugin.screen_size = None
+    mousegrid_plugin.monitor = None
     mousegrid_plugin.last_bounds = None
+    mousegrid_plugin.last_screen = None
     mousegrid_plugin.drag_start = None
 
 
@@ -71,17 +77,20 @@ def test_cleanup(mock_dbus_call):
 @pytest.mark.parametrize(
     ["method", "args", "expected_returncode", "expected_result"],
     [
-        ("Show", [1920, 1080], 0, True),
-        ("Hide", [], 0, True),
-        ("Update", [100, 200, 300, 400], 0, True),
-        ("Click", [500, 600], 0, True),
-        ("Show", [1920, 1080], 1, False),
+        ("Show", [1920, 1080], 0, "()\n"),
+        ("Hide", [], 0, "()\n"),
+        ("Update", [100, 200, 300, 400], 0, "()\n"),
+        ("Click", [500, 600], 0, "()\n"),
+        ("GetScreenSize", [], 0, "(1920, 1080)\n"),
+        ("Show", [1920, 1080], 1, None),
     ],
 )
 @patch.object(mousegrid_plugin, "host_run")
 def test_dbus_call(mock_host_run, method, args, expected_returncode, expected_result):
-    """When dbus_call is invoked then it constructs gdbus command and returns success status."""
-    mock_host_run.return_value = Mock(returncode=expected_returncode)
+    """When dbus_call is invoked then it constructs gdbus command and returns the reply."""
+    mock_host_run.return_value = Mock(
+        returncode=expected_returncode, stdout=expected_result or ""
+    )
 
     result = mousegrid_plugin.dbus_call(method, *args)
 
@@ -265,7 +274,7 @@ def test_show_grid_when_already_active(mock_screen_size, mock_dbus_call, mock_co
     assert not mock_core.speak.called
 
 
-@patch.object(mousegrid_plugin, "dbus_call", return_value=False)
+@patch.object(mousegrid_plugin, "dbus_call", return_value=None)
 @patch.object(mousegrid_plugin, "get_screen_size", return_value=(1920, 1080))
 @pytest.mark.parametrize(
     ("desktop", "reply"),
@@ -692,6 +701,7 @@ def test_handle_grid_close_commands(mock_show_grid, mock_listen, command, mock_c
 def test_handle_again_command(mock_screen_size, mock_dbus_call, mock_listen, mock_core):
     """When handle receives again command then it reopens grid at last position."""
     mousegrid_plugin.last_bounds = (100, 200, 300, 400)
+    mousegrid_plugin.last_screen = (None, (1920, 1080))
 
     result = mousegrid_plugin.handle("again", mock_core)
 
@@ -703,7 +713,7 @@ def test_handle_again_command(mock_screen_size, mock_dbus_call, mock_listen, moc
 
 
 @patch.object(mousegrid_plugin, "listen_for_grid_commands")
-@patch.object(mousegrid_plugin, "dbus_call", return_value=False)
+@patch.object(mousegrid_plugin, "dbus_call", return_value=None)
 @patch.object(mousegrid_plugin, "get_screen_size", return_value=(1920, 1080))
 def test_handle_again_command_when_the_grid_cant_show(
     mock_screen_size, mock_dbus_call, mock_listen, mock_core, monkeypatch
@@ -712,6 +722,7 @@ def test_handle_again_command_when_the_grid_cant_show(
     monkeypatch.setenv("XDG_CURRENT_DESKTOP", "KDE")
     mousegrid_plugin.grid_active = False
     mousegrid_plugin.last_bounds = (100, 200, 300, 400)
+    mousegrid_plugin.last_screen = (None, (1920, 1080))
 
     assert mousegrid_plugin.handle("again", mock_core) is True
     assert mousegrid_plugin.grid_active is False
@@ -1051,6 +1062,313 @@ def test_the_drag_reply_cannot_start_another_drag(mock_dbus, mock_core_factory):
 
     spoken = [call.args[0].lower() for call in mock_core.speak.call_args_list]
     assert not any("mark" in phrase for phrase in spoken)
+
+
+# --- More than one screen -----------------------------------------------------
+
+
+def screen(index, connector, *, primary=False, size=(1920, 1080)):
+    """One entry of the extension's GetMonitors reply."""
+    return {
+        "index": index,
+        "x": 1920 * index,
+        "y": 0,
+        "width": size[0],
+        "height": size[1],
+        "primary": primary,
+        "connector": connector,
+    }
+
+
+LAPTOP = screen(0, "eDP-1", primary=True, size=(1728, 1080))
+EXTERNAL = screen(1, "DP-1", size=(2560, 1440))
+
+
+@pytest.fixture
+def desktop(monkeypatch):
+    """A fake extension answering gdbus calls; set `screens`, read `calls`."""
+    desktop = Mock(screens=[LAPTOP, EXTERNAL], calls=[])
+
+    def answer(cmd):
+        method = cmd[8].rpartition(".")[2]
+        args = [int(a) if a.isdigit() else a for a in cmd[9:]]
+        desktop.calls.append((method, *args))
+        reply = "()"
+        if method == "GetMonitors":
+            reply = f"('{json.dumps(desktop.screens)}',)"
+        elif method == "GetScreenSize":
+            reply = next(
+                f"({s['width']}, {s['height']})"
+                for s in desktop.screens
+                if s["primary"]
+            )
+        elif method == "ShowOnMonitor":
+            sizes = {s["index"]: (s["width"], s["height"]) for s in desktop.screens}
+            reply = str(sizes.get(args[0], (0, 0)))
+        return Mock(returncode=0, stdout=reply + "\n")
+
+    monkeypatch.setattr(mousegrid_plugin, "host_run", answer)
+    return desktop
+
+
+def replies(core):
+    """Everything spoken so far."""
+    return [call.args[0] for call in core.speak.call_args_list]
+
+
+def grid_state():
+    """What the plugin believes about the grid."""
+    return (
+        mousegrid_plugin.grid_active,
+        mousegrid_plugin.grid_bounds,
+        mousegrid_plugin.screen_size,
+        mousegrid_plugin.monitor,
+        mousegrid_plugin.drag_start,
+    )
+
+
+@pytest.mark.parametrize(
+    ("command", "connectors", "shown", "reply"),
+    [
+        ("grid on laptop", ["DP-1", "eDP-1"], 1, "Grid"),
+        ("grid on laptop", ["DP-1", "LVDS-1"], 1, "Grid"),
+        ("grid on laptop", ["DP-1", "DSI-1"], 1, "Grid"),
+        ("grid on the laptop", ["eDP-1"], 0, "Grid"),
+        ("grid on laptop", ["DP-1", "HDMI-1 eDP-1"], 1, "Grid"),
+        ("grid on external", ["HDMI-1 eDP-1", "DP-2"], 1, "Grid on DP"),
+        ("grid on external", ["eDP-1", "HDMI-A-1 DP-3"], 1, "Grid on HDMI-A"),
+        ("grid on external", ["eDP-1", "DP-1", "DP-2"], 1, "Grid on DP"),
+        ("grid on external", ["", "DP-1"], 1, "Grid on DP"),
+        ("grid on external", ["eDP-1"], None, "I only see a single screen."),
+        ("grid on external", ["HDMI-1 eDP-1"], None, "I only see a single screen."),
+        ("grid on laptop", [""], None, "I only see a single screen."),
+        ("grid on laptop", ["", ""], None, "I can't tell the screens apart."),
+        ("grid on external", ["eDP-1", ""], None, "I can't tell the screens apart."),
+        ("grid on laptop", ["DP-1", "DP-2"], None, "I can't find that screen."),
+        ("next monitor", ["", ""], 1, "Grid"),
+        ("next monitor", ["eDP-1"], None, "I only see a single screen."),
+    ],
+)
+def test_grid_on_a_named_screen(desktop, mock_core, command, connectors, shown, reply):
+    """The grid opens on the screen asked for, or the reply says why not."""
+    desktop.screens = [
+        screen(i, connector, primary=i == 0) for i, connector in enumerate(connectors)
+    ]
+
+    assert mousegrid_plugin.handle(command, mock_core) is True
+
+    opened = [call[1] for call in desktop.calls if call[0] == "ShowOnMonitor"]
+    assert opened == ([] if shown is None else [shown])
+    assert mock_core.listen_modal.called is (shown is not None)
+    assert replies(mock_core) == [reply]
+
+
+def test_screens_are_read_when_gdbus_switches_quotes(monkeypatch, mock_core):
+    """gdbus double-quotes a string that holds a single quote, escaping the rest."""
+    quoted = r"""("[{\"index\":0,\"primary\":true,\"connector\":\"a'b\"}]",)""" + "\n"
+    monkeypatch.setattr(mousegrid_plugin, "dbus_call", Mock(return_value=quoted))
+
+    mousegrid_plugin.show_on_screen("next", mock_core)
+
+    assert replies(mock_core) == ["I only see a single screen."]
+
+
+@pytest.mark.parametrize(
+    ("primary", "last_shown", "expected"),
+    [
+        (0, None, 1),
+        (1, None, 2),
+        (2, None, 0),
+        (0, 1, 2),
+        (0, 2, 0),
+        (0, 3, 1),  # unplugged since
+    ],
+)
+def test_next_screen_follows_the_last_one_shown(
+    desktop, mock_core, primary, last_shown, expected
+):
+    """Plain "grid" counts as the primary screen, and the last wraps to the first."""
+    desktop.screens = [screen(i, "", primary=i == primary) for i in range(3)]
+    mousegrid_plugin.monitor = last_shown
+
+    mousegrid_plugin.show_on_screen("next", mock_core)
+
+    assert mousegrid_plugin.monitor == expected
+
+
+def test_screen_commands_need_the_extension(monkeypatch, mock_core):
+    """When the extension doesn't answer then the user hears about it."""
+    monkeypatch.setenv("XDG_CURRENT_DESKTOP", "GNOME")
+    monkeypatch.setattr(mousegrid_plugin, "dbus_call", Mock(return_value=None))
+
+    assert mousegrid_plugin.handle("next monitor", mock_core) is True
+
+    assert replies(mock_core) == [
+        "I couldn't show the grid. Is the EasySpeak extension enabled?"
+    ]
+    assert not mock_core.listen_modal.called
+
+
+def test_changing_screen_in_grid_mode(desktop, mock_core_factory):
+    """ "laptop" holds "top", and "to" is heard as 2, yet neither moves the cell."""
+    mock_core = mock_core_factory(
+        transcribe_values=[
+            "external",
+            "3",
+            "grid on laptop",
+            "switch to the next screen",
+        ]
+    )
+    mousegrid_plugin.core = mock_core
+
+    mousegrid_plugin.handle("grid", mock_core)
+
+    assert desktop.calls == [
+        ("GetScreenSize",),
+        ("Show", 1728, 1080),
+        ("GetMonitors",),
+        ("ShowOnMonitor", 1),
+        ("Update", 1706, 0, 853, 480),
+        ("GetMonitors",),
+        ("ShowOnMonitor", 0),
+        ("GetMonitors",),
+        ("ShowOnMonitor", 1),
+        ("Hide",),
+    ]
+    assert mousegrid_plugin.screen_size == (2560, 1440)
+
+
+def test_a_vanished_screen_leaves_the_open_grid_alone(desktop, mock_core):
+    """When the screen is unplugged before the grid moves then nothing changes."""
+    mousegrid_plugin.open_grid(mock_core, 1)
+    mousegrid_plugin.update_grid(5)
+    mousegrid_plugin.drag_start = (10, 20)
+    before = grid_state()
+
+    assert mousegrid_plugin.open_grid(mock_core, 7) is False
+
+    assert grid_state() == before
+    assert replies(mock_core) == ["I can't find that screen."]
+
+
+def test_a_screen_unplugged_while_switching(monkeypatch, mock_core):
+    """When a listed screen is gone by the time it is asked for then only that is said."""
+    listed = f"('{json.dumps([LAPTOP, EXTERNAL])}',)"
+    monkeypatch.setattr(
+        mousegrid_plugin, "dbus_call", Mock(side_effect=[listed, "(0, 0)"])
+    )
+
+    mousegrid_plugin.show_on_screen("external", mock_core)
+
+    assert mousegrid_plugin.grid_active is False
+    assert replies(mock_core) == ["I can't find that screen."]
+
+
+def test_dragging_to_another_screen(desktop, mock_core_factory):
+    """A drag held across a change of screen is dropped on the new screen."""
+    mock_core = mock_core_factory(
+        transcribe_values=["mark", "next monitor", "9", "drag"]
+    )
+
+    mousegrid_plugin.handle("grid on laptop", mock_core)
+
+    assert ("StartDrag", 864, 540) in desktop.calls
+    assert desktop.calls[-1] == ("EndDrag", 2132, 1200)
+    assert mousegrid_plugin.drag_start is None
+    assert mousegrid_plugin.last_screen == (1, (2560, 1440))
+
+
+def test_closing_after_a_drag_changed_screen_releases_it(desktop, mock_core_factory):
+    """With the grid hidden the extension lets go at the press point."""
+    mock_core = mock_core_factory(transcribe_values=["mark", "next monitor", "close"])
+
+    mousegrid_plugin.handle("grid on laptop", mock_core)
+
+    assert [call[0] for call in desktop.calls[-2:]] == ["Hide", "EndDrag"]
+    assert mousegrid_plugin.drag_start is None
+
+
+def test_again_returns_to_the_screen_last_used(desktop, mock_core_factory):
+    """Opening and closing a grid elsewhere doesn't change what "again" reopens."""
+    mock_core = mock_core_factory(transcribe_values=["5", "click", "close"])
+    mousegrid_plugin.handle("grid on external", mock_core)
+    mousegrid_plugin.handle("grid on laptop", mock_core)
+    desktop.calls.clear()
+
+    mousegrid_plugin.handle("again", mock_core)
+
+    assert desktop.calls[:2] == [("ShowOnMonitor", 1), ("Update", 853, 480, 853, 480)]
+
+
+def test_again_shows_the_whole_grid_on_a_screen_of_another_size(
+    desktop, mock_core, monkeypatch
+):
+    """The old cell may not even fit the screen now at that index."""
+    monkeypatch.setattr(mousegrid_plugin, "listen_for_grid_commands", Mock())
+    mousegrid_plugin.last_bounds = (2000, 1300, 100, 100)
+    mousegrid_plugin.last_screen = (0, (2560, 1440))
+
+    mousegrid_plugin.handle("again", mock_core)
+
+    assert desktop.calls == [("ShowOnMonitor", 0)]
+    assert mousegrid_plugin.grid_bounds == (0, 0, 1728, 1080)
+
+
+def test_again_on_an_unplugged_screen(desktop, mock_core):
+    """When the screen is gone then the user hears so and no grid opens."""
+    mousegrid_plugin.last_bounds = (100, 200, 300, 400)
+    mousegrid_plugin.last_screen = (2, (1920, 1080))
+
+    assert mousegrid_plugin.handle("again", mock_core) is True
+
+    assert mousegrid_plugin.grid_active is False
+    assert replies(mock_core) == ["I can't find that screen."]
+    assert not mock_core.listen_modal.called
+
+
+@pytest.mark.parametrize("language", ["en", "de", "es", "fr", "it"])
+def test_screen_replies_do_nothing_when_grid_mode_hears_them(
+    desktop, mock_core_factory, language
+):
+    """Like "Holding": a reply picked up by the open mic must not be a command."""
+    translate = translator(mousegrid_plugin.__file__, language)
+    spoken = [
+        translate("Grid on {screen}").format(screen="DP"),
+        translate("Grid on {screen}").format(screen="HDMI-A"),
+        translate("I only see a single screen."),
+        translate("I can't find that screen."),
+        translate("I can't tell the screens apart."),
+    ]
+    mock_core = mock_core_factory(transcribe_values=spoken)
+    mousegrid_plugin.open_grid(mock_core, 1)
+    desktop.calls.clear()
+
+    mousegrid_plugin.listen_for_grid_commands(mock_core)
+
+    assert language == "en" or "Grid on DP" not in spoken
+    assert desktop.calls == [("Hide",)]
+    assert not mock_core.speak.called
+
+
+@pytest.mark.parametrize(
+    ("command", "opens"),
+    [
+        ("next monitor", True),
+        ("next screen", True),
+        ("switch monitor", True),
+        ("next", False),
+        ("next track", False),
+        ("next tab", False),
+        ("switch off the screen", False),
+    ],
+)
+def test_next_screen_is_told_apart_from_other_commands(
+    routed_core, desktop, command, opens
+):
+    """ "next" alone still skips the track."""
+    routed_core.route_command(command)
+
+    assert (("GetMonitors",) in desktop.calls) is opens
 
 
 @pytest.mark.parametrize(

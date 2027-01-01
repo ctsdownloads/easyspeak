@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 
 import {
     localToStageCoordinates,
+    monitorsToJson,
     dragPath,
     clampToWorkArea,
     scrollDirectionDelta,
@@ -33,6 +34,36 @@ test('localToStageCoordinates translates local coordinates by monitor origin', (
 
 test('localToStageCoordinates rounds fractional coordinates and defaults missing offsets', () => {
     assert.deepEqual(localToStageCoordinates(10.4, 20.6, {}), { stageX: 10, stageY: 21 });
+});
+
+const screens = [
+    { index: 0, x: 0, y: 0, width: 1728, height: 1080, geometry_scale: 1 },
+    { index: 1, x: 1728, y: 0, width: 2560, height: 1440, geometry_scale: 1 },
+];
+const logicalMonitor = (...connectors) => ({
+    get_monitors: () => connectors.map((name) => ({ get_connector: () => name })),
+});
+
+test('monitorsToJson describes each screen with exactly the agreed keys', () => {
+    const json = monitorsToJson(screens, 1, [logicalMonitor('eDP-1'), logicalMonitor('DP-1')]);
+    assert.deepEqual(JSON.parse(json), [
+        { index: 0, x: 0, y: 0, width: 1728, height: 1080, primary: false, connector: 'eDP-1' },
+        { index: 1, x: 1728, y: 0, width: 2560, height: 1440, primary: true, connector: 'DP-1' },
+    ]);
+});
+
+test('monitorsToJson lists every connector of a mirrored screen', () => {
+    const [screen] = JSON.parse(
+        monitorsToJson([screens[0]], 0, [logicalMonitor('HDMI-1', 'eDP-1')]));
+    assert.equal(screen.connector, 'HDMI-1 eDP-1');
+});
+
+test('monitorsToJson leaves the connector empty when it is unknown', () => {
+    for (const logicalMonitors of [undefined, []]) {
+        const connectors = JSON.parse(monitorsToJson(screens, 0, logicalMonitors))
+            .map((screen) => screen.connector);
+        assert.deepEqual(connectors, ['', '']);
+    }
 });
 
 test('clampToWorkArea returns the rectangle unchanged without a work area', () => {
