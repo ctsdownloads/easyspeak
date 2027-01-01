@@ -16,6 +16,7 @@ import os
 import re
 import struct
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -567,9 +568,42 @@ class OneEuroFilter:
 
 
 def setup(c):
-    """Store the core reference for use by the plugin's handlers."""
+    """Store the core reference, and have tracking's files read ahead meanwhile."""
     global core
     core = c
+    if settings_available() and known_cameras():
+        threading.Thread(target=warm_up, daemon=True).start()
+
+
+WARM_UP = """
+import os, sys
+os.nice(19)
+import cv2, sixdrepnet
+if sys.argv[1]:
+    with open(sys.argv[1], "rb") as model:
+        while model.read(1 << 20):
+            pass
+"""
+WARM_UP_TIMEOUT = 300
+
+
+def warm_up():
+    """Read the files tracking needs, so its first start finds them in the cache.
+
+    Reading them from the disk is what makes that start slow. A helper reads
+    them at the lowest priority and quits, so EasySpeak stays small; the cache
+    gives the memory back when it runs short. Only those who tracked before get
+    it, and a library that fails to load is reported when tracking starts.
+    """
+    try:
+        subprocess.run(
+            [sys.executable, "-c", WARM_UP, model_file()],
+            capture_output=True,
+            timeout=WARM_UP_TIMEOUT,
+            check=True,
+        )
+    except (OSError, subprocess.SubprocessError):
+        logger.debug("Head tracking's files weren't read ahead", exc_info=True)
 
 
 def host_run(cmd):
@@ -1115,14 +1149,22 @@ def handle(cmd, core):
         w in cmd_lower for w in ["start tracking", "begin tracking", "enable tracking"]
     ):
         if not tracking_active:
+            dbus_call(
+                "ShowMessage", "camera-web-symbolic", _("Starting head tracking…")
+            )
             core.speak(_("Starting head tracking."))
         first_time_here = not tracking_active and new_setup()
-        success, msg = start_tracking()
-        core.speak(msg)
-        if success:
+        try:
+            success, msg = start_tracking()
+            core.speak(msg)
             shown = (
-                first_time_here or always_show() or dialog.is_open()
-            ) and show_settings()
+                success
+                and (first_time_here or always_show() or dialog.is_open())
+                and show_settings()
+            )
+        finally:
+            dbus_call("HideMessage")
+        if success:
             if shown and first_time_here:
                 core.speak(_("The settings window shows the camera and speed."))
             listen_for_tracking_commands(core)

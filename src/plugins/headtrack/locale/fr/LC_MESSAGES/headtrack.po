@@ -115,6 +115,9 @@ msgstr "Démarrage de la caméra…"
 msgid "Starting head tracking."
 msgstr "Je démarre le suivi de la tête."
 
+msgid "Starting head tracking…"
+msgstr "Démarrage du suivi de la tête…"
+
 msgid "Stopped"
 msgstr "Arrêté"
 

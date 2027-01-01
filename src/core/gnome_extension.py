@@ -42,6 +42,7 @@ EXTENSION_ASSETS = (
     "windows.js",
     "screenshot.js",
     "trail.js",
+    "popup.js",
     "indicator.js",
     "prefs.js",
     "metadata.json",

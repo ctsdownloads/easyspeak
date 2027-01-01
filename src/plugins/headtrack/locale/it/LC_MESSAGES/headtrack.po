@@ -115,6 +115,9 @@ msgstr "Avvio della fotocamera…"
 msgid "Starting head tracking."
 msgstr "Avvio il tracciamento della testa."
 
+msgid "Starting head tracking…"
+msgstr "Avvio del tracciamento della testa…"
+
 msgid "Stopped"
 msgstr "Fermato"
 

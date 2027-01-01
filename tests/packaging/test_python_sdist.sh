@@ -24,6 +24,7 @@ has grid.js
 has windows.js
 has screenshot.js
 has trail.js
+has popup.js
 has indicator.js
 has prefs.js
 has metadata.json
