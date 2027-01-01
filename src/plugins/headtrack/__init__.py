@@ -10,6 +10,7 @@ import importlib.util
 import logging
 import math
 import os
+import re
 import struct
 import subprocess
 import threading
@@ -988,9 +989,13 @@ def recalibrate():
     return False, _("Not tracking")
 
 
+# "Head tracking" as the speech model writes it, "hat tracking" among others.
+HEAD_TRACKING = re.compile(r"\b(?:head|heads|hat|had)\s+tracking\b")
+
+
 def spoken_command(text):
     """`text` in lower case, with "head tracking" said as "tracking"."""
-    return text.lower().replace("head tracking", "tracking")
+    return HEAD_TRACKING.sub("tracking", text.lower())
 
 
 def handle(cmd, core):
