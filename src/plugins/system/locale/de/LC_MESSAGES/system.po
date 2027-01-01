@@ -24,7 +24,7 @@ msgstr "Mauszeiger vergrößert."
 msgid "Cursor reduced."
 msgstr "Mauszeiger verkleinert."
 
-msgid "Cursor reset."
+msgid "Cursor size restored."
 msgstr "Mauszeiger zurückgesetzt."
 
 msgid "Dimmer."

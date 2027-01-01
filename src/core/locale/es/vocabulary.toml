@@ -16,3 +16,23 @@ diez = 10
 
 [commands]
 prompt = ["números", "desplazar", "clic", "abre", "cierra", "atrás", "adelante", "volumen", "brillo", "stop"]
+
+# Charla, que no es un comando: EasySpeak saca de ella un comando, como de
+# "vale, desplaza hacia abajo, gracias". Las vacilaciones no significan nada;
+# las demás palabras solo son charla solas o alrededor de un comando.
+[conversation]
+hesitation = ["eh", "em", "ehm", "mm", "mmm", "hmm"]
+acknowledgement = ["sí", "vale", "ok", "okay", "de acuerdo", "claro", "entiendo", "entendido", "ya", "ya veo", "bueno", "perfecto", "genial", "pues", "ah", "oh", "estoy bien", "todo bien", "muy bien"]
+courtesy = ["por favor", "de nada", "con gusto", "no hay de qué", "no hay de que", "un placer"]
+# Las gracias, los saludos y "qué tal" tienen una respuesta breve, el resto pasa
+# en silencio.
+thanks = ["gracias", "muchas gracias"]
+greeting = ["hola", "buenas"]
+morning = ["buenos días", "buenos dias"]
+afternoon = ["buenas tardes"]
+evening = ["buenas noches"]
+wellbeing = ["qué tal", "que tal", "cómo estás", "como estas"]
+# Respuestas a una pregunta de EasySpeak, como "¿querías la cuadrícula del
+# ratón?".
+yes = ["sí", "si", "claro", "vale", "ok", "okay", "por favor", "sí por favor"]
+no = ["no", "no gracias", "ahora no"]

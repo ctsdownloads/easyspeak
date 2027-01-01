@@ -311,6 +311,9 @@ def test_recalibrate_when_not_tracking():
         ["head tracking"],
         ["Head tracking."],
         ["start head tracking"],
+        ["Start hat tracking."],
+        ["start had tracking"],
+        ["Hat tracking."],
     ],
 )
 @patch.object(headtrack, "listen_for_tracking_commands")
@@ -336,6 +339,7 @@ def test_handle_start_tracking_commands(mock_start, mock_listen, command, mock_c
         ["tracking off"],
         ["stop track"],
         ["stop head tracking"],
+        ["stop hat tracking"],
     ],
 )
 @patch.object(headtrack, "stop_tracking", return_value=(True, "Stopped"))

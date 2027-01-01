@@ -37,4 +37,5 @@ def translator(file, language=None):
 
 
 _ = translator(__file__)
-"""The core's own translator, for the replies spoken by `core.main` and `core.tray`."""
+"""The core's own translator, for the replies spoken by `core.main`, `core.tray`
+and `core.conversation`."""

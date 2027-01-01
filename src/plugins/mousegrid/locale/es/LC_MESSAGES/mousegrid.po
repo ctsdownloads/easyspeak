@@ -21,6 +21,9 @@ msgstr "1-9 o cadenas como '3 7 5' - ampliar la zona"
 msgid "Clicked"
 msgstr "Clic"
 
+msgid "Did you mean the mouse grid?"
+msgstr "¿Querías la cuadrícula del ratón?"
+
 msgid "Double clicked"
 msgstr "Doble clic"
 

@@ -21,6 +21,9 @@ msgstr "1-9 oder Folgen wie '3 7 5' - in Zone(n) zoomen"
 msgid "Clicked"
 msgstr "Geklickt"
 
+msgid "Did you mean the mouse grid?"
+msgstr "Meintest du das Mausgitter?"
+
 msgid "Double clicked"
 msgstr "Doppelklick"
 

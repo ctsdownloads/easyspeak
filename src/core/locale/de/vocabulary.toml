@@ -16,3 +16,21 @@ zehn = 10
 
 [commands]
 prompt = ["nummern", "scrollen", "klick", "öffne", "schließe", "zurück", "vorwärts", "lautstärke", "helligkeit", "stopp"]
+
+# Smalltalk, der kein Befehl ist: EasySpeak nimmt einen Befehl heraus, etwa aus
+# „okay, scrolle runter, danke“. Zögerlaute bedeuten nirgends etwas; die anderen
+# Wörter sind nur für sich allein oder um einen Befehl herum Smalltalk.
+[conversation]
+hesitation = ["äh", "ähm", "öhm", "ehm", "hm", "hmm"]
+acknowledgement = ["ja", "jo", "jap", "jep", "jawohl", "okay", "ok", "gut", "alles klar", "klar", "genau", "stimmt", "verstehe", "ich verstehe", "verstanden", "aha", "achso", "ach so", "mhm", "super", "prima", "schön", "na gut", "na ja", "naja", "also", "mir geht's gut", "mir geht es gut", "alles gut", "bestens", "sehr gut"]
+courtesy = ["bitte", "bitte schön", "gern geschehen", "gerne", "jederzeit", "keine ursache"]
+# Dank, Grüße und „wie geht's“ bekommen eine kurze Antwort, der Rest geht still
+# durch.
+thanks = ["danke", "danke schön", "dankeschön", "vielen dank", "merci"]
+greeting = ["hallo", "hi", "guten tag", "servus", "moin"]
+morning = ["guten morgen"]
+evening = ["guten abend"]
+wellbeing = ["wie geht's", "wie geht es dir", "wie geht's dir"]
+# Antworten auf eine Frage von EasySpeak, etwa „meintest du das Mausgitter?“.
+yes = ["ja", "jo", "jap", "jep", "genau", "klar", "gerne", "okay", "ok", "bitte", "ja bitte", "na klar"]
+no = ["nein", "nö", "ne", "nee", "nein danke", "jetzt nicht"]

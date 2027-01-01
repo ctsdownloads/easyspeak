@@ -16,3 +16,22 @@ ten = 10
 
 [commands]
 prompt = ["numbers", "scroll", "click", "open", "close", "back", "forward", "volume", "brightness", "stop"]
+
+# Small talk, which isn't a command: EasySpeak takes a command out of it, as in
+# "okay, scroll down, thanks". Hesitations mean nothing anywhere; the other
+# words are small talk only on their own or around a command.
+[conversation]
+hesitation = ["um", "umm", "uh", "uhh", "er", "erm", "ehm", "eh", "hmm", "hm", "mm", "mmm"]
+acknowledgement = ["yeah", "yes", "yep", "yup", "ok", "okay", "alright", "all right", "sure", "fine", "good", "great", "cool", "nice", "got it", "i see", "i understand", "understood", "mm-hmm", "mhm", "uh-huh", "mm-mm", "oh", "ah", "aha", "well", "i'm fine", "i'm good", "very well"]
+courtesy = ["please", "you're welcome", "you are welcome", "anytime", "happy to", "my pleasure"]
+# Thanks, greetings and "how are you" get a short reply; the rest passes in
+# silence.
+thanks = ["thanks", "thank you", "thank you very much", "thanks a lot", "cheers"]
+greeting = ["hello", "hi", "hi there"]
+morning = ["good morning"]
+afternoon = ["good afternoon"]
+evening = ["good evening"]
+wellbeing = ["how are you", "how are you doing", "how's it going"]
+# Answers to a question EasySpeak asks, as "did you mean the mouse grid?".
+yes = ["yes", "yeah", "yep", "yup", "sure", "okay", "ok", "of course", "yes please", "please"]
+no = ["no", "nope", "nah", "no thanks", "no thank you", "not now"]

@@ -182,7 +182,7 @@ def change_cursor_size(core, change):
         cursor_before = now
     cursor_set = new[0]
     if change == "normal":
-        core.speak(_("Cursor reset."))
+        core.speak(_("Cursor size restored."))
     elif new[0] > now:
         core.speak(_("Cursor enlarged."))
     else:

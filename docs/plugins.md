@@ -79,6 +79,10 @@ yours joins them the same way.
   host-environment setup here
 - `handle(cmd, core)` — required; returns `True` if it consumed the command,
   `False` to make the daemon exit, or `None` to pass the command on
+- `handle_unclaimed(cmd, core)` — optional second pass, returning the same; it
+  gets what no plugin's `handle` took, small talk included, for what the plugin
+  may mean although it isn't one of its commands, as the grid opens for "show
+  me the grit", a misheard "grid", once no other plugin took it
 
 A plain module has neither `_` nor `vocab`: it speaks English and matches the
 words in its code. A localized package binds `_` for what it says, and `vocab`
@@ -95,6 +99,7 @@ example, have the first but not the second.
 | `core.wait_for_speech()` | Wait for the user to start speaking |
 | `core.record_until_silence()` | Record until the user stops |
 | `core.deactivate()` | Put the assistant to sleep |
+| `core.ask("question", on_yes, on_no)` | Ask a yes/no question; the answer calls `on_yes()` or `on_no()` |
 
 The full surface is documented on the [`EasySpeak`][core.main.EasySpeak]
 class.
@@ -189,6 +194,17 @@ the active language, for a help line: `f"{vocab.say('hello')} - " + _("greet")`
 lists the German words when German is active and the English ones otherwise. Commands are transcribed in the active language
 once the core has a table for it (German, Italian, French and Spanish have one),
 so list the words people actually say, mishearings included.
+
+Small talk needs no handling: what a plugin doesn't take goes to the core, which
+briefly answers thanks, a greeting or "how are you", lets "yeah" or "okay" pass
+in silence, and gives a command wrapped in small talk, as in "okay, scroll
+down", a second try without it. So a plugin matches its commands as usual, and
+its own words come before the small talk. A plugin that reads what people say
+for itself, as dictation does, can use the core's helpers:
+`is_small_talk(text)`, `trim(text)` for the command inside, and
+`without_hesitations(text)`, which takes "um" and "äh" out of a sentence and
+keeps every word that means something. See
+[`core.conversation`][core.conversation].
 
 The translations are gettext catalogs beside the code, one per language:
 `myplugin/locale/de/LC_MESSAGES/myplugin.po`, the domain being the package's

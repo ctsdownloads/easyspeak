@@ -9,7 +9,7 @@ from unittest.mock import MagicMock, Mock, call, patch
 import numpy as np
 import pytest
 from easyspeak.core import log
-from easyspeak.core.config import MISUNDERSTAND_GRACE
+from easyspeak.core.config import MISUNDERSTAND_GRACE, QUESTION_TIMEOUT
 from easyspeak.core.control import read_settings_pages
 from easyspeak.core.main import EasySpeak
 from easyspeak.core.tray import STATE_MUTED, TrayAction
@@ -684,6 +684,283 @@ class TestEasySpeakRouteCommand:
 
         assert easy.misunderstand_count == 0
         assert easy.help_shown is False
+
+    @patch.object(EasySpeak, "speak")
+    def test_route_command_lets_small_talk_pass_in_silence(
+        self, mock_speak, mock_plugin_no_handle
+    ):
+        """ "Yeah." is no miss: nothing is said and the help never comes up."""
+        easy = EasySpeak()
+        easy.plugins = [mock_plugin_no_handle]
+
+        for said in ("Yeah.", "Okay.", "Mm-hmm."):
+            assert easy.route_command(said) is True
+
+        mock_speak.assert_not_called()
+        assert easy.misunderstand_count == 0
+        assert easy.unrecognized is False
+
+    @patch.object(EasySpeak, "_report_not_understood")
+    def test_route_command_offers_what_no_plugin_takes_to_handle_unclaimed(
+        self, mock_not_understood
+    ):
+        """Every plugin's `handle` comes first, then the plugins' second pass."""
+        calls = []
+        first = Mock(
+            NAME="First",
+            handle=Mock(side_effect=lambda cmd, core: calls.append("first handle")),
+            handle_unclaimed=Mock(
+                side_effect=lambda cmd, core: calls.append("first unclaimed")
+            ),
+        )
+        second = Mock(
+            NAME="Second",
+            handle=Mock(side_effect=lambda cmd, core: calls.append("second handle")),
+            handle_unclaimed=Mock(return_value=True),
+        )
+        easy = EasySpeak()
+        easy.plugins = [first, second]
+
+        assert easy.route_command("any cursor") is True
+
+        assert calls == ["first handle", "second handle", "first unclaimed"]
+        second.handle_unclaimed.assert_called_once_with("any cursor", easy)
+        mock_not_understood.assert_not_called()
+
+    @patch.object(EasySpeak, "speak")
+    def test_route_command_offers_small_talk_to_handle_unclaimed_too(self, mock_speak):
+        """A plugin may take "great" before it passes as small talk."""
+        plugin = Mock(
+            NAME="TestPlugin",
+            handle=Mock(return_value=None),
+            handle_unclaimed=Mock(return_value=True),
+        )
+        easy = EasySpeak()
+        easy.plugins = [plugin]
+
+        easy.route_command("Great.")
+
+        plugin.handle_unclaimed.assert_called_once_with("great", easy)
+
+    def test_route_command_skips_plugins_without_handle_unclaimed(
+        self, mock_plugin_no_handle
+    ):
+        del mock_plugin_no_handle.handle_unclaimed
+        easy = EasySpeak()
+        easy.plugins = [mock_plugin_no_handle]
+
+        with patch.object(easy, "_report_not_understood") as mock_not_understood:
+            easy.route_command("fly me to the moon")
+
+        mock_not_understood.assert_called_once()
+
+    @pytest.mark.parametrize(
+        ("said", "called"), [("Yes, please.", "on_yes"), ("No, thanks.", "on_no")]
+    )
+    @patch("easyspeak.core.main.time.time")
+    @patch.object(EasySpeak, "speak")
+    def test_ask_acts_on_the_answer(
+        self, mock_speak, mock_time, said, called, mock_plugin
+    ):
+        """The answer goes to the question, not to the plugins."""
+        mock_time.side_effect = [100.0, 106.0]
+        actions = {"on_yes": Mock(), "on_no": Mock()}
+        easy = EasySpeak()
+        easy.plugins = [mock_plugin]
+
+        easy.ask("Did you mean the mouse grid?", **actions)
+
+        mock_speak.assert_called_once_with("Did you mean the mouse grid?")
+        assert easy.route_command(said) is True
+        actions[called].assert_called_once_with()
+        assert not any(a.called for name, a in actions.items() if name != called)
+        mock_plugin.handle.assert_not_called()
+        assert easy.question is None
+
+    @patch("easyspeak.core.main.time.time")
+    @patch.object(EasySpeak, "speak")
+    def test_ask_without_on_no_takes_a_no_quietly(self, mock_speak, mock_time):
+        mock_time.side_effect = [100.0, 106.0]
+        on_yes = Mock()
+        easy = EasySpeak()
+
+        easy.ask("Did you mean the mouse grid?", on_yes)
+
+        assert easy.route_command("No.") is True
+        on_yes.assert_not_called()
+        mock_speak.assert_called_once()
+
+    @patch("easyspeak.core.main.time.time")
+    @patch.object(EasySpeak, "speak")
+    def test_ask_drops_the_question_for_a_command(
+        self, mock_speak, mock_time, mock_plugin
+    ):
+        """Something else than yes or no is a command, and the question is gone."""
+        mock_time.side_effect = [100.0, 106.0]
+        on_yes = Mock()
+        easy = EasySpeak()
+        easy.plugins = [mock_plugin]
+        easy.ask("Did you mean the mouse grid?", on_yes)
+
+        assert easy.route_command("open files") is True
+
+        mock_plugin.handle.assert_called_once_with("open files", easy)
+        on_yes.assert_not_called()
+        assert easy.question is None
+
+    @patch("easyspeak.core.main.time.time")
+    @patch.object(EasySpeak, "speak")
+    def test_ask_ignores_the_question_heard_back(
+        self, mock_speak, mock_time, mock_plugin
+    ):
+        """Right after asking, what's no answer is the mic hearing the question."""
+        mock_time.side_effect = [100.0, 101.0, 102.0]
+        on_yes = Mock()
+        easy = EasySpeak()
+        easy.plugins = [mock_plugin]
+        easy.ask("Did you mean the mouse grid?", on_yes)
+
+        assert easy.route_command("did you mean the mouse grid") is True
+        assert easy.route_command("Yes.") is True
+
+        mock_plugin.handle.assert_not_called()
+        on_yes.assert_called_once_with()
+
+    @patch("easyspeak.core.main.time.time")
+    @patch.object(EasySpeak, "speak")
+    def test_ask_takes_no_late_answer(self, mock_speak, mock_time, mock_plugin):
+        """A "yes" long after the question is small talk, not an answer."""
+        mock_time.side_effect = [100.0, 100.0 + QUESTION_TIMEOUT]
+        on_yes = Mock()
+        easy = EasySpeak()
+        easy.plugins = [mock_plugin]
+        easy.ask("Did you mean the mouse grid?", on_yes)
+
+        easy.route_command("Yes.")
+
+        on_yes.assert_not_called()
+        mock_plugin.handle.assert_called_once_with("yes", easy)
+
+    @patch("easyspeak.core.main.time.time")
+    @patch.object(EasySpeak, "speak")
+    def test_ask_apologizes_when_acting_on_the_answer_fails(
+        self, mock_speak, mock_time
+    ):
+        """The clock stays at the answer: up to Python 3.12 logging reads it too."""
+        mock_time.side_effect = chain([100.0], repeat(106.0))
+        easy = EasySpeak()
+        easy.ask("Did you mean the mouse grid?", Mock(side_effect=RuntimeError))
+
+        assert easy.route_command("Yes.") is True
+
+        assert mock_speak.call_args.args[0] == (
+            "Sorry, something went wrong with that command."
+        )
+
+    @patch("time.time")
+    @patch.object(EasySpeak, "_show_help")
+    @patch.object(EasySpeak, "speak")
+    def test_route_command_small_talk_ends_the_miss_streak(
+        self, mock_speak, mock_show_help, mock_time, mock_plugin_no_handle
+    ):
+        """A miss, then "Yeah", then a miss: the second miss is a first one again."""
+        easy = EasySpeak()
+        easy.plugins = [mock_plugin_no_handle]
+        mock_time.side_effect = [100.0, 200.0, 300.0]
+
+        easy.route_command("fly me to the moon")
+        easy.route_command("Yeah.")
+        easy.route_command("sing me a song")
+
+        assert easy.misunderstand_count == 1
+        mock_show_help.assert_not_called()
+        assert mock_speak.call_args_list[-1].args[0] == "Sorry, I didn't understand."
+
+    @patch("easyspeak.core.main.time.time")
+    @patch.object(EasySpeak, "speak")
+    def test_route_command_answers_thanks_greetings_and_how_are_you(
+        self, mock_speak, mock_time, mock_plugin_no_handle, first_replies
+    ):
+        easy = EasySpeak()
+        easy.plugins = [mock_plugin_no_handle]
+        mock_time.side_effect = [100.0, 200.0, 300.0]
+
+        easy.route_command("Okay, thanks.")
+        easy.route_command("Good morning!")
+        easy.route_command("How are you?")
+
+        assert [call.args[0] for call in mock_speak.call_args_list] == [
+            "You're welcome.",
+            "Good morning!",
+            "I'm fine, thanks.",
+        ]
+        assert easy.misunderstand_count == 0
+
+    @patch("easyspeak.core.main.time.time")
+    @patch.object(EasySpeak, "speak")
+    def test_route_command_leaves_its_own_reply_unanswered(
+        self, mock_speak, mock_time, mock_plugin_no_handle, first_replies
+    ):
+        """The mic hearing "I'm fine, thanks" back doesn't get "You're welcome"."""
+        easy = EasySpeak()
+        easy.plugins = [mock_plugin_no_handle]
+        mock_time.side_effect = [100.0, 101.5, 110.0]
+
+        easy.route_command("How are you?")
+        easy.route_command("I'm fine, thanks.")
+        easy.route_command("Thank you.")
+
+        assert [call.args[0] for call in mock_speak.call_args_list] == [
+            "I'm fine, thanks.",
+            "You're welcome.",
+        ]
+
+    def test_route_command_tries_a_command_again_without_its_small_talk(self):
+        """ "Okay, scroll down, thanks" reaches the plugins as "scroll down" too."""
+        scroll = Mock(NAME="scroll")
+        scroll.handle.side_effect = lambda cmd, core: cmd == "scroll down" or None
+        easy = EasySpeak()
+        easy.plugins = [scroll]
+
+        assert easy.route_command("Okay, scroll down, thanks.") is True
+
+        assert [call.args[0] for call in scroll.handle.call_args_list] == [
+            "okay, scroll down, thanks",
+            "scroll down, thanks",
+            "scroll down",
+        ]
+        assert easy.misunderstand_count == 0
+
+    def test_route_command_keeps_the_end_of_a_command_in_small_talk(self):
+        """ "Okay, search how to say thank you" searches for all of it."""
+        search = Mock(NAME="browser")
+        search.handle.side_effect = lambda cmd, core: cmd.startswith("search") or None
+        easy = EasySpeak()
+        easy.plugins = [search]
+
+        easy.route_command("Okay, search how to say thank you.")
+
+        search.handle.assert_called_with("search how to say thank you", easy)
+
+    def test_route_command_gives_plugins_the_whole_command_first(self, mock_plugin):
+        """A command that starts like small talk, as "right click" might, stays whole."""
+        easy = EasySpeak()
+        easy.plugins = [mock_plugin]
+
+        easy.route_command("Okay Google")
+
+        mock_plugin.handle.assert_called_once_with("okay google", easy)
+
+    @patch.object(EasySpeak, "speak")
+    def test_route_command_reports_a_command_in_small_talk_no_plugin_knows(
+        self, mock_speak, mock_plugin_no_handle
+    ):
+        easy = EasySpeak()
+        easy.plugins = [mock_plugin_no_handle]
+
+        easy.route_command("okay, fly me to the moon")
+
+        mock_speak.assert_called_once_with("Sorry, I didn't understand.")
 
     def test_show_help_delegates_to_plugin_that_provides_it(self):
         """_show_help calls show_help on the first plugin that exposes it."""
