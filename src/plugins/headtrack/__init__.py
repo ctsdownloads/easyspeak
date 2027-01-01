@@ -16,6 +16,7 @@ import threading
 import time
 from pathlib import Path
 
+from easyspeak.core.config import MODELS_DIR
 from easyspeak.core.i18n import translator
 from easyspeak.core.settings import Settings
 from easyspeak.core.settings_dialog import SettingsDialog, choice, slider, switch
@@ -622,6 +623,15 @@ def give_up(reason):
     tracking_started.set()
 
 
+def model_file():
+    """The head tracking model the head tracking pack installs, if it's there.
+
+    An empty path has SixDRepNet download the model instead.
+    """
+    path = MODELS_DIR / "headtrack" / "model.pth"
+    return str(path) if path.is_file() else ""
+
+
 def run_tracking():
     """Main tracking loop.
 
@@ -654,7 +664,7 @@ def run_tracking():
 
     try:
         logger.info("Loading SixDRepNet model...")
-        model = SixDRepNet(gpu_id=-1)  # CPU mode
+        model = SixDRepNet(gpu_id=-1, dict_path=model_file())  # CPU mode
     except Exception:
         logger.exception("The head tracking model couldn't be loaded")
         give_up(_("Sorry, head tracking couldn't start."))

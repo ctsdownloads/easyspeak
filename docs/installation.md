@@ -202,8 +202,10 @@ installed.
 
 ### Head tracking (optional)
 
-Head tracking requires a webcam and additional dependencies. With uv, add the
-extra to the run command and it pulls them in for you:
+Head tracking requires a webcam and additional dependencies. With the distro
+packages, install the [head tracking pack](packaging.md#head-tracking),
+`easyspeak-plugin-headtrack`. With uv, add the extra to the run command and it
+pulls them in for you:
 
 ```bash
 uv run --extra head-tracking easyspeak

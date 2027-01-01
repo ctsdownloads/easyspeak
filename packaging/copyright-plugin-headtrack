@@ -1,0 +1,18 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: 6DRepNet
+Upstream-Contact: Thorsten Hempel
+Source: https://github.com/thohemp/6DRepNet
+
+Files: opt/easyspeak/models/headtrack/*
+Copyright: 2022 Thorsten Hempel
+License: MIT
+ The 6DRepNet head pose model, trained on 300W-LP and AFLW2000, as published
+ with the sixdrepnet library, packaged for EasySpeak. Licensed under the MIT
+ License; its full text is in /usr/share/doc/easyspeak-plugin-headtrack/MIT.txt.
+
+Files: opt/easyspeak/plugins/headtrack/lib/*
+Copyright: See each library's notice
+License: See each library's notice
+ The Python libraries head tracking runs on, PyTorch and OpenCV among them, as
+ published on PyPI and PyTorch's package index. Each library's license is in
+ its own *.dist-info folder next to it.

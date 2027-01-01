@@ -1,6 +1,7 @@
 # Packaging
 
-EasySpeak ships **distro `.deb` and `.rpm` packages**, split into three:
+EasySpeak ships **distro `.deb` and `.rpm` packages**: the application and the
+packs you add to it.
 
 - **`easyspeak`** (amd64) — the application: a self-contained Python runtime
   (standalone CPython + all wheels, including the `piper` engine and the
@@ -17,6 +18,9 @@ EasySpeak ships **distro `.deb` and `.rpm` packages**, split into three:
   stands in when the Parakeet pack is not installed, under
   `/opt/easyspeak/models/en`. More languages ship as `easyspeak-lang-*` packages,
   each under its own `/opt/easyspeak/models/<language>`.
+- **`easyspeak-plugin-headtrack`** (amd64, optional) — head tracking: the
+  libraries it runs on, PyTorch and OpenCV among them, and its head pose model.
+  See [Head tracking](#head-tracking).
 
 Splitting keeps the app small and lets you pick (or add) languages independently
 without re-downloading the runtime or the shared recognition model. See
@@ -82,6 +86,32 @@ model is [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); the package
 ships the attribution as `/usr/share/doc/easyspeak-stt-parakeet/copyright`, next
 to the full license text.
 
+## Head tracking
+
+`easyspeak-plugin-headtrack` lets you move the cursor by turning your head in
+front of a webcam, in GNOME Shell. It is a separate package because the
+libraries it runs on, PyTorch and OpenCV among them, are several times the size
+of the application. It takes PyTorch's CPU-only build, which needs no graphics
+card. Install it next to the app:
+
+=== "Debian / Ubuntu"
+
+    ```bash
+    sudo apt install ./easyspeak-plugin-headtrack_*_amd64.deb
+    ```
+
+=== "Fedora / RHEL"
+
+    ```bash
+    sudo dnf install ./easyspeak-plugin-headtrack-*.x86_64.rpm
+    ```
+
+The libraries go to `/opt/easyspeak/plugins/headtrack`, and the 6DRepNet head pose
+model, under the [MIT license](https://github.com/thohemp/6DRepNet/blob/master/LICENSE),
+to `/opt/easyspeak/models/headtrack`, so tracking starts without a download. The
+libraries are built for the Python inside the app package, so the pack is
+released with the app, under the same version, and needs that very version.
+
 ## Language
 
 The default `easyspeak-lang-en` pack is **US English** — Piper `en_US-amy-medium`
@@ -120,7 +150,7 @@ whether produced locally or in CI — handy on NixOS, where the bundle's standal
 CPython and manylinux wheels can't run on the host:
 
 ```bash
-just package-app              # -> ./dist/ : the easyspeak app .deb and .rpm
+just package-app              # -> ./dist/ : the easyspeak app and head tracking .deb and .rpm
 just package-app 1.2.3        # set an explicit app version
 just package-lang             # -> ./dist/ : every easyspeak-lang-* .deb and .rpm
 just package-lang en          # ... or just the named pack(s)
