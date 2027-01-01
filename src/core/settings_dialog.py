@@ -20,6 +20,7 @@ import threading
 from pathlib import Path
 
 from .settings_window import APP_ID
+from .tray import on_gnome
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +44,12 @@ def switch(key, label, value, note_off=""):
 
 
 def focus_window(app_id):
-    """Have the EasySpeak extension raise the window of `app_id`; False if it can't."""
+    """Have the EasySpeak extension raise the window of `app_id`; False if it can't.
+
+    The extension runs only in GNOME Shell, so elsewhere it isn't asked.
+    """
+    if not on_gnome():
+        return False
     call = [
         "gdbus",
         "call",
