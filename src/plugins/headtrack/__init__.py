@@ -1219,9 +1219,10 @@ def track_commands(core, first):
     mode, like the grid, may take over for a while.
     Core owns the listening loop (see
     [`listen_modal`][core.main.EasySpeak.listen_modal]) so the tray keeps working while
-    tracking holds the microphone. The mode also ends as soon as the tracking
-    thread is gone, so a webcam that failed to open does not leave the user in a
-    mode with nothing driving the cursor.
+    tracking holds the microphone. The mode also ends as soon as tracking stops
+    otherwise, e.g. with the settings window's Cancel button or a webcam that
+    failed to open, so the user isn't left in a mode with nothing driving the
+    cursor.
 
     Left after a while without commands, the mode opens again with `first`, a
     command said after the wake word while the head still steers the cursor.
@@ -1242,12 +1243,12 @@ def track_commands(core, first):
         ),
         timeout=10,
         idle_timeout=30,
+        should_continue=lambda: tracking_active,
     )
     for spoken in itertools.chain([first] if first else [], commands):
         cmd_lower = spoken_command(spoken)
         if not tracking_active:
-            logger.info("Tracking stopped; leaving tracking mode")
-            return
+            break
 
         logger.debug("  ← %s", cmd_lower)
 
@@ -1390,3 +1391,7 @@ def track_commands(core, first):
         if not carry_on or core.exit_requested:
             stop_tracking()
             return
+
+    if not tracking_active:
+        logger.info("Tracking stopped; leaving tracking mode")
+        core.speak(_("Stopped"))

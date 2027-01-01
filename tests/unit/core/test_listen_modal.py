@@ -120,6 +120,34 @@ class TestIdleTimeout:
         assert "Leaving browser" in spoken
         assert main.WAKE_WORD_SPOKEN in spoken
 
+    def test_ends_once_the_plugin_is_done(self, easy):
+        """A mode whose purpose ended, e.g. by a button, needn't wait for speech."""
+        drive(easy, [b"a"], ["click"])
+        going = iter([True, True, False])
+
+        with clock():
+            commands = list(
+                easy.listen_modal("tracking", should_continue=lambda: next(going))
+            )
+
+        assert commands == ["click"]
+        assert easy.wait_for_speech.call_count == 1
+        assert not easy.speech.speak.called
+
+    def test_ends_without_transcribing_what_it_heard_meanwhile(self, easy):
+        """Once the plugin is done, speech it hears after is no command for it."""
+        drive(easy, [b"a"], ["click"])
+        going = iter([True, False])
+
+        with clock():
+            commands = list(
+                easy.listen_modal("tracking", should_continue=lambda: next(going))
+            )
+
+        assert commands == []
+        assert easy.record_until_silence.call_args.kwargs["should_continue"]
+        assert not easy.transcribe.called
+
     def test_noise_does_not_extend_the_deadline(self, easy):
         """Sound that transcribes to nothing is not a command, so time still runs.
 
@@ -192,7 +220,10 @@ class TestTrayStaysLive:
         with clock():
             list(easy.listen_modal("grid", wake_gated=False))
 
-        assert order.mock_calls[:2] == [call.drain(), call.listen(timeout=ANY)]
+        assert order.mock_calls[:2] == [
+            call.drain(),
+            call.listen(timeout=ANY, should_continue=None),
+        ]
 
     def test_command_session_lets_the_trays_speech_finish(self, easy):
         """Right after a wake, a greeting for a second launch plays out before
@@ -595,6 +626,7 @@ class TestRecordingLimits:
             )
 
         assert easy.record_until_silence.call_args.kwargs == {
+            "should_continue": None,
             "max_seconds": 20.0,
             "silence_duration": 1.2,
         }
@@ -807,6 +839,16 @@ class TestRequireWakeWord:
 
         with clock():
             assert list(easy.listen_modal("browser")) == ["back"]
+
+    def test_waiting_for_the_wake_word_ends_with_the_mode(self, easy):
+        """A mode that is over needn't wait for the wake word until it times out."""
+        easy.stream.read = Mock(return_value=b"")
+        easy.wakeword = Mock()
+
+        with clock(step=0.1):
+            assert not easy.wait_for_wake(10, should_continue=lambda: False)
+
+        assert not easy.wakeword.predict.called
 
     def test_a_mode_does_not_wait_by_default(self, easy):
         """The flag is off by default, so the wake word is never waited on."""

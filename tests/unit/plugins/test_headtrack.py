@@ -326,6 +326,23 @@ def test_recalibrate_reports_a_failed_restart(mock_stop, mock_start, monkeypatch
 
 
 @patch.object(headtrack, "get_screen_size", return_value=(1920, 1080))
+def test_the_mode_ends_when_tracking_is_cancelled(mock_screen_size, mock_core):
+    """The settings window's Cancel button ends the mode at once, as "cancel" does."""
+    headtrack.tracking_active = True
+
+    def listen_modal(_label, should_continue, **_kwargs):
+        headtrack.tracking_active = False
+        assert not should_continue()
+        yield from ()
+
+    mock_core.listen_modal = listen_modal
+
+    headtrack.listen_for_tracking_commands(mock_core)
+
+    mock_core.speak.assert_called_once_with("Stopped")
+
+
+@patch.object(headtrack, "get_screen_size", return_value=(1920, 1080))
 def test_listen_for_tracking_commands_leaves_when_recalibrating_fails(
     mock_screen_size, mock_core, monkeypatch
 ):
