@@ -24,7 +24,7 @@ msgstr "Cursore ingrandito."
 msgid "Cursor reduced."
 msgstr "Cursore rimpicciolito."
 
-msgid "Cursor reset."
+msgid "Cursor size restored."
 msgstr "Cursore ripristinato."
 
 msgid "Dimmer."

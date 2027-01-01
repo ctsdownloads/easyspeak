@@ -12,6 +12,7 @@ nothing, so anything slower, such as a language model, can come after it.
   nothing anywhere, so `without_hesitations` can take them out of dictated text.
 - `acknowledgement`: words that answer or agree, "yeah", "okay", "i see".
 - `courtesy`: "please", "you're welcome".
+- `yes` and `no`: answers to a question EasySpeak asks, "sure", "no thanks".
 - `thanks`, `wellbeing` and the greetings `greeting`, `morning`, `afternoon`
   and `evening`: "thank you", "how are you", "hello", "good morning", which get
   a reply, one of several, so the same words don't come every time.
@@ -50,7 +51,7 @@ REPLIES = {
 }
 # The reply last given to each kind of small talk, so it isn't the next one.
 last_replies: dict[str, str] = {}
-KINDS = ("hesitation", "acknowledgement", "courtesy", *REPLIES)
+KINDS = ("hesitation", "acknowledgement", "courtesy", "yes", "no", *REPLIES)
 # What may stand between the words of small talk: spaces and punctuation, but
 # not the dot inside a name such as "example.cool".
 GAP = r"(?:[\s,!?;:…¡¿«»\"“”„]|\.(?!\w))+"
@@ -201,6 +202,18 @@ def reply(text, hour=None):
     fresh = [answer for answer in answers if answer != last_replies.get(kind)]
     last_replies[kind] = answer = random.choice(fresh or answers)  # noqa: S311
     return answer
+
+
+def answer(text):
+    """Whether `text` answers a question with yes (True) or no (False), or None.
+
+    "Yes, please" is a yes and "no, thanks" a no. Anything but small talk, or
+    small talk saying both or neither, as "thanks" does, is no answer.
+    """
+    if not is_small_talk(text):
+        return None
+    yes, no = mentions(text, "yes"), mentions(text, "no")
+    return yes if yes != no else None
 
 
 @cache

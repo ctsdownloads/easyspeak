@@ -34,6 +34,7 @@ from .config import (
     NUMBER_WORDS,
     PARAKEET_MODEL,
     PARAKEET_QUANTIZATION,
+    QUESTION_TIMEOUT,
     REQUIRE_WAKE_WORD,
     SILENCE_CALIBRATION_SECONDS,
     SILENCE_DURATION,
@@ -139,6 +140,9 @@ class EasySpeak:
         self.exit_requested = False
         self.last_misunderstand_time = 0
         self.last_reply_time = 0
+        # A yes/no question asked by a plugin: what to do on yes and on no, and
+        # when it was asked. See `ask`.
+        self.question = None
         self.require_wake_word = REQUIRE_WAKE_WORD
         # Persistent text-to-speech pipeline (piper -> audio player) so the
         # voice model is loaded only once.
@@ -340,18 +344,26 @@ class EasySpeak:
         passes in silence. A command wrapped in it is tried again, first
         without the small talk before it, as in "okay, search for thank you",
         then without it on both sides, as in "okay, scroll down, thanks".
-        Returns False to exit.
+        What no plugin takes, small talk included, gets a second pass through
+        the plugins' `handle_unclaimed`, for what a plugin may mean although
+        it isn't one of its commands. Returns False to exit.
         """
         cmd = strip_wake_words(cmd).lower()
         self.unrecognized = False
 
         if not cmd:
             return True
+        if self.question is not None:
+            answered = self._take_answer(cmd)
+            if answered is not None:
+                return answered
 
-        for command in (cmd, *conversation.commands_in(cmd)):
-            result = self._offer(command, skip)
-            if result is not None:
-                return result
+        readings = (cmd, *conversation.commands_in(cmd))
+        for method in ("handle", "handle_unclaimed"):
+            for command in readings:
+                result = self._offer(command, skip, method)
+                if result is not None:
+                    return result
         if conversation.is_small_talk(cmd):
             self.misunderstand_count = 0
             self.help_shown = False
@@ -360,18 +372,20 @@ class EasySpeak:
             self._report_not_understood()
         return True
 
-    def _offer(self, cmd, skip):
-        """Hand `cmd` to the plugins; None when none of them takes it.
+    def _offer(self, cmd, skip, method="handle"):
+        """Hand `cmd` to the plugins' `method`; None when none of them takes it.
 
         Otherwise what `route_command` returns: False to exit, True to go on,
-        including after a plugin failed to carry the command out.
+        including after a plugin failed to carry the command out. A plugin
+        without `method` is left out.
         """
         failed = False
         for plugin in self.plugins:
-            if skip == plugin.NAME:
+            handler = getattr(plugin, method, None)
+            if skip == plugin.NAME or handler is None:
                 continue
             try:
-                result = plugin.handle(cmd, self)
+                result = handler(cmd, self)
                 if result is True:
                     self.misunderstand_count = 0
                     self.help_shown = False
@@ -388,6 +402,44 @@ class EasySpeak:
             self.speak(_("Sorry, something went wrong with that command."))
             return True
         return None
+
+    def ask(self, question, on_yes, on_no=None):
+        """Ask the user a yes/no question, and act on the answer. Plugin-facing.
+
+        `question` is spoken, and the next thing said answers it: a yes, such as
+        "sure" or "ja", calls `on_yes()`, a no, such as "no thanks", `on_no()`
+        when given. Anything else drops the question and is taken as a command,
+        as is anything said after QUESTION_TIMEOUT. Within MISUNDERSTAND_GRACE
+        of the question being spoken, what's no answer is dropped as the open
+        mic hearing the question itself.
+        """
+        self.speak(question)
+        self.question = (on_yes, on_no, time.time())
+
+    def _take_answer(self, cmd):
+        """Act on `cmd` as the answer to the question asked; None if it's none.
+
+        Returns what `route_command` does for the answer, or None to route
+        `cmd` as a command after all.
+        """
+        on_yes, on_no, asked = self.question
+        waited = time.time() - asked
+        said = conversation.answer(cmd) if waited < QUESTION_TIMEOUT else None
+        if said is None:
+            if waited < MISUNDERSTAND_GRACE:
+                logger.info("❓ Not an answer, likely the question heard back: %s", cmd)
+                return True
+            self.question = None
+            return None
+        self.question = None
+        action = on_yes if said else on_no
+        if action is not None:
+            try:
+                action()
+            except Exception:
+                logger.exception("Acting on the answer %r failed", cmd)
+                self.speak(_("Sorry, something went wrong with that command."))
+        return True
 
     def _answer_small_talk(self, cmd):
         """Reply to thanks, a greeting or "how are you"; let other small talk pass.

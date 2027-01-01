@@ -10,7 +10,9 @@ import atexit
 import logging
 import re
 import subprocess
+import time
 
+from easyspeak.core import conversation
 from easyspeak.core.i18n import translator
 from easyspeak.core.tray import on_gnome
 
@@ -36,6 +38,10 @@ COMMANDS = [
 ]
 
 core = None
+# When a lone "great" was last heard, and whether the user said "no" to opening
+# the grid for it.
+last_maybe_meant = None
+declined = False
 grid_active = False
 grid_bounds = None
 screen_size = None
@@ -44,7 +50,7 @@ drag_start = None
 
 NUDGE_AMOUNT = 20
 
-# Trigger words
+# "Grid" and the words the speech model mishears it as.
 GRID_TRIGGERS = {
     "grid",
     "grit",
@@ -64,51 +70,20 @@ GRID_TRIGGERS = {
     "grand",
     "greek",
     "grew",
-    "mouse",
-    "pointer",
-    "cursor",
     "crosshair",
 }
+# Names of the mouse pointer: a grid command on their own, as "mouse" or "mouse
+# grid", but in a longer phrase, as "tiny cursor", they are another command's.
+POINTER_WORDS = {"mouse", "pointer"}
 
-# Asking for a bigger or smaller cursor names it too, but is for the system plugin.
-CURSOR_SIZE_WORDS = {
-    "bigger",
-    "larger",
-    "smaller",
-    "normal",
-    "default",
-    "giant",
-    "huge",
-    "biggest",
-    "largest",
-    "tiny",
-    "smallest",
-    "medium",
-    "big",
-    "large",
-    "small",
-    "groß",
-    "große",
-    "großer",
-    "größer",
-    "klein",
-    "kleine",
-    "kleiner",
-    "riesig",
-    "winzig",
-    "mittelgroß",
-    "grande",
-    "mayor",
-    "pequeño",
-    "menor",
-    "predeterminado",
-    "gigante",
-    "enorme",
-    "máximo",
-    "diminuto",
-    "mínimo",
-    "mediano",
-}
+# Words that may stand next to the trigger words in a grid command, as in "show
+# the grid", and words that ask for the opposite.
+GRID_FILLERS = {"show", "open", "the"}
+CLOSE_WORDS = {"close", "hide", "cancel"}
+
+# How long, in seconds, a word that is small talk as much as a misheard "grid"
+# is remembered: said again within it, the grid asks whether it was meant.
+ASK_AGAIN_WITHIN = 60
 
 # Number parsing - word to digit
 WORD_TO_NUM = {
@@ -512,15 +487,23 @@ def end_drag():
 # === Main Handler ===
 
 
-def handle(cmd, core):
-    """Show or reopen the grid on a trigger word, then enter grid mode.
+def words_in(cmd):
+    """The words of `cmd` in lower case, without the punctuation between them."""
+    return re.findall(r"[\w'-]+", cmd.lower())
 
-    Returns None for commands that don't open the grid.
+
+def handle(cmd, core):
+    """Show or reopen the grid for a phrase of grid words, then enter grid mode.
+
+    "Grid", "mouse grid" or "show the grid" open it, and "close the grid" while
+    it isn't open does nothing. A misheard "grid" in a longer phrase is left to
+    `handle_unclaimed`, after the other plugins, and a name of the pointer in one
+    is another command's, so "tiny cursor" changes the cursor size. Returns None
+    for commands that don't open the grid.
     """
     global grid_active, grid_bounds, last_bounds, screen_size
 
-    cmd_lower = cmd.lower().strip()
-    words = cmd_lower.split()
+    words = words_in(cmd)
 
     # "Again" - reopen at last position
     if any(w in words for w in ["again", "repeat", "reopen"]) and last_bounds:
@@ -536,18 +519,54 @@ def handle(cmd, core):
         listen_for_grid_commands(core)
         return True
 
-    # Show grid
-    if (
-        any(w in words for w in GRID_TRIGGERS)
-        and "close" not in words
-        and "hide" not in words
-        and not CURSOR_SIZE_WORDS & set(words)
-    ):
-        show_grid()
-        listen_for_grid_commands(core)
-        return True
+    said = set(words)
+    triggers = GRID_TRIGGERS | POINTER_WORDS
+    if triggers & said and said <= triggers | GRID_FILLERS | CLOSE_WORDS:
+        if CLOSE_WORDS & said:
+            return True
+        if not conversation.is_small_talk(cmd):
+            open_grid(core)
+            return True
 
     return None
+
+
+def handle_unclaimed(cmd, core):
+    """Open the grid for a misheard "grid" in what no plugin took, as "the grit".
+
+    A trigger word that is small talk too, as a lone "great", only gets the
+    question whether the grid was meant, when it's said again within
+    ASK_AGAIN_WITHIN seconds and the user hasn't said "no" to that before.
+    """
+    global last_maybe_meant
+
+    words = set(words_in(cmd))
+    if not GRID_TRIGGERS & words or CLOSE_WORDS & words:
+        return None
+    if not conversation.is_small_talk(cmd):
+        open_grid(core)
+        return True
+    if declined:
+        return None
+    now = time.time()
+    if last_maybe_meant is None or now - last_maybe_meant > ASK_AGAIN_WITHIN:
+        last_maybe_meant = now
+        return None
+    last_maybe_meant = None
+    core.ask(_("Did you mean the mouse grid?"), lambda: open_grid(core), decline)
+    return True
+
+
+def decline():
+    """Don't ask again whether a lone "great" meant the grid."""
+    global declined
+    declined = True
+
+
+def open_grid(core):
+    """Show the grid and take grid commands until it closes."""
+    show_grid()
+    listen_for_grid_commands(core)
 
 
 def listen_for_grid_commands(core):
@@ -666,3 +685,7 @@ def _run_grid_mode(core):
             logger.debug("  → Zones: %s", zones)
             process_zones(zones)
             continue
+
+        # Anything else is another plugin's, as "tiny cursor", and the grid stays.
+        if not core.route_command(spoken, skip=NAME) or core.exit_requested:
+            return

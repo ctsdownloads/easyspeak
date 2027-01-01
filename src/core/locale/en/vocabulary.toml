@@ -32,3 +32,6 @@ morning = ["good morning"]
 afternoon = ["good afternoon"]
 evening = ["good evening"]
 wellbeing = ["how are you", "how are you doing", "how's it going"]
+# Answers to a question EasySpeak asks, as "did you mean the mouse grid?".
+yes = ["yes", "yeah", "yep", "yup", "sure", "okay", "ok", "of course", "yes please", "please"]
+no = ["no", "nope", "nah", "no thanks", "no thank you", "not now"]

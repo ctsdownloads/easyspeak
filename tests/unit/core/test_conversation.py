@@ -274,3 +274,30 @@ def test_the_english_small_talk_still_works_without_a_table(portuguese):
 def test_small_talk_spelled_loosely_still_gets_its_reply(said, answer):
     """A reply comes for what counts as small talk, spaces and commas as they fall."""
     assert conversation.reply(said) == answer
+
+
+@pytest.mark.parametrize(
+    ("said", "means"),
+    [
+        ("Yes.", True),
+        ("Yes, please.", True),
+        ("Sure!", True),
+        ("Of course.", True),
+        ("No, thanks.", False),
+        ("Nope.", False),
+        ("Not now.", False),
+        ("Thanks.", None),
+        ("Yes, no.", None),
+        ("open files", None),
+    ],
+)
+def test_answer_tells_yes_from_no(said, means):
+    """A yes or a no, and no answer for neither, both, or what's no small talk."""
+    assert conversation.answer(said) is means
+
+
+@pytest.mark.parametrize(
+    ("said", "means"), [("Ja, gerne.", True), ("Nein danke.", False), ("Yes.", True)]
+)
+def test_answer_in_the_active_language_and_english(german, said, means):
+    assert conversation.answer(said) is means

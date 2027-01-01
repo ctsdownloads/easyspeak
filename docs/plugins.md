@@ -79,6 +79,10 @@ yours joins them the same way.
   host-environment setup here
 - `handle(cmd, core)` — required; returns `True` if it consumed the command,
   `False` to make the daemon exit, or `None` to pass the command on
+- `handle_unclaimed(cmd, core)` — optional second pass, returning the same; it
+  gets what no plugin's `handle` took, small talk included, for what the plugin
+  may mean although it isn't one of its commands, as the grid opens for "show
+  me the grit", a misheard "grid", once no other plugin took it
 
 A plain module has neither `_` nor `vocab`: it speaks English and matches the
 words in its code. A localized package binds `_` for what it says, and `vocab`
@@ -95,6 +99,7 @@ example, have the first but not the second.
 | `core.wait_for_speech()` | Wait for the user to start speaking |
 | `core.record_until_silence()` | Record until the user stops |
 | `core.deactivate()` | Put the assistant to sleep |
+| `core.ask("question", on_yes, on_no)` | Ask a yes/no question; the answer calls `on_yes()` or `on_no()` |
 
 The full surface is documented on the [`EasySpeak`][core.main.EasySpeak]
 class.

@@ -31,3 +31,6 @@ greeting = ["hallo", "hi", "guten tag", "servus", "moin"]
 morning = ["guten morgen"]
 evening = ["guten abend"]
 wellbeing = ["wie geht's", "wie geht es dir", "wie geht's dir"]
+# Antworten auf eine Frage von EasySpeak, etwa „meintest du das Mausgitter?“.
+yes = ["ja", "jo", "jap", "jep", "genau", "klar", "gerne", "okay", "ok", "bitte", "ja bitte", "na klar"]
+no = ["nein", "nö", "ne", "nee", "nein danke", "jetzt nicht"]
