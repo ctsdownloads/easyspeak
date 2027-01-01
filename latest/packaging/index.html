@@ -433,6 +433,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#head-tracking" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Head tracking
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#language" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -968,6 +979,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#head-tracking" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Head tracking
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#language" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1082,7 +1104,8 @@
 
 
 <h1 id="packaging">Packaging<a class="headerlink" href="#packaging" title="Permanent link">&para;</a></h1>
-<p>EasySpeak ships <strong>distro <code>.deb</code> and <code>.rpm</code> packages</strong>, split into three:</p>
+<p>EasySpeak ships <strong>distro <code>.deb</code> and <code>.rpm</code> packages</strong>: the application and the
+packs you add to it.</p>
 <ul>
 <li><strong><code>easyspeak</code></strong> (amd64) — the application: a self-contained Python runtime
   (standalone CPython + all wheels, including the <code>piper</code> engine and the
@@ -1099,6 +1122,9 @@
   stands in when the Parakeet pack is not installed, under
   <code>/opt/easyspeak/models/en</code>. More languages ship as <code>easyspeak-lang-*</code> packages,
   each under its own <code>/opt/easyspeak/models/&lt;language&gt;</code>.</li>
+<li><strong><code>easyspeak-plugin-headtrack</code></strong> (amd64, optional) — head tracking: the
+  libraries it runs on, PyTorch and OpenCV among them, and its head pose model.
+  See <a href="#head-tracking">Head tracking</a>.</li>
 </ul>
 <p>Splitting keeps the app small and lets you pick (or add) languages independently
 without re-downloading the runtime or the shared recognition model. See
@@ -1153,6 +1179,29 @@ apart by itself. It is one pack for every language, under
 model is <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>; the package
 ships the attribution as <code>/usr/share/doc/easyspeak-stt-parakeet/copyright</code>, next
 to the full license text.</p>
+<h2 id="head-tracking">Head tracking<a class="headerlink" href="#head-tracking" title="Permanent link">&para;</a></h2>
+<p><code>easyspeak-plugin-headtrack</code> lets you move the cursor by turning your head in
+front of a webcam, in GNOME Shell. It is a separate package because the
+libraries it runs on, PyTorch and OpenCV among them, are several times the size
+of the application. It takes PyTorch's CPU-only build, which needs no graphics
+card. Install it next to the app:</p>
+<div class="tabbed-set tabbed-alternate" data-tabs="2:2"><input checked="checked" id="__tabbed_2_1" name="__tabbed_2" type="radio" /><input id="__tabbed_2_2" name="__tabbed_2" type="radio" /><div class="tabbed-labels"><label for="__tabbed_2_1">Debian / Ubuntu</label><label for="__tabbed_2_2">Fedora / RHEL</label></div>
+<div class="tabbed-content">
+<div class="tabbed-block">
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>sudo<span class="w"> </span>apt<span class="w"> </span>install<span class="w"> </span>./easyspeak-plugin-headtrack_*_amd64.deb
+</code></pre></div>
+</div>
+<div class="tabbed-block">
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>sudo<span class="w"> </span>dnf<span class="w"> </span>install<span class="w"> </span>./easyspeak-plugin-headtrack-*.x86_64.rpm
+</code></pre></div>
+</div>
+</div>
+</div>
+<p>The libraries go to <code>/opt/easyspeak/plugins/headtrack</code>, and the 6DRepNet head pose
+model, under the <a href="https://github.com/thohemp/6DRepNet/blob/master/LICENSE">MIT license</a>,
+to <code>/opt/easyspeak/models/headtrack</code>, so tracking starts without a download. The
+libraries are built for the Python inside the app package, so the pack is
+released with the app, under the same version, and needs that very version.</p>
 <h2 id="language">Language<a class="headerlink" href="#language" title="Permanent link">&para;</a></h2>
 <p>The default <code>easyspeak-lang-en</code> pack is <strong>US English</strong> — Piper <code>en_US-amy-medium</code>
 (feedback) and Whisper <code>base.en</code> (recognition without the Parakeet pack). The
@@ -1184,12 +1233,12 @@ pyopen-wakeword can load.</p>
 <p>The packages are built in a clean Ubuntu container, so the result is identical
 whether produced locally or in CI — handy on NixOS, where the bundle's standalone
 CPython and manylinux wheels can't run on the host:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>just<span class="w"> </span>package-app<span class="w">              </span><span class="c1"># -&gt; ./dist/ : the easyspeak app .deb and .rpm</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>just<span class="w"> </span>package-app<span class="w"> </span><span class="m">1</span>.2.3<span class="w">        </span><span class="c1"># set an explicit app version</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>just<span class="w"> </span>package-lang<span class="w">             </span><span class="c1"># -&gt; ./dist/ : every easyspeak-lang-* .deb and .rpm</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>just<span class="w"> </span>package-lang<span class="w"> </span>en<span class="w">          </span><span class="c1"># ... or just the named pack(s)</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>just<span class="w"> </span>package-stt<span class="w">              </span><span class="c1"># -&gt; ./dist/ : the easyspeak-stt-parakeet .deb and .rpm</span>
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>just<span class="w"> </span>package-distro<span class="w">           </span><span class="c1"># all of the above (every distro package)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>just<span class="w"> </span>package-app<span class="w">              </span><span class="c1"># -&gt; ./dist/ : the easyspeak app and head tracking .deb and .rpm</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>just<span class="w"> </span>package-app<span class="w"> </span><span class="m">1</span>.2.3<span class="w">        </span><span class="c1"># set an explicit app version</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>just<span class="w"> </span>package-lang<span class="w">             </span><span class="c1"># -&gt; ./dist/ : every easyspeak-lang-* .deb and .rpm</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>just<span class="w"> </span>package-lang<span class="w"> </span>en<span class="w">          </span><span class="c1"># ... or just the named pack(s)</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>just<span class="w"> </span>package-stt<span class="w">              </span><span class="c1"># -&gt; ./dist/ : the easyspeak-stt-parakeet .deb and .rpm</span>
+<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a>just<span class="w"> </span>package-distro<span class="w">           </span><span class="c1"># all of the above (every distro package)</span>
 </code></pre></div>
 <p>The app and the packs build independently. The app build needs a compiler and
 the standalone CPython bundle; a pack is only downloaded speech models, so it

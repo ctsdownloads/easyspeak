@@ -1357,8 +1357,10 @@ to have it fetch Parakeet (about 640 MB) from Hugging Face for you, or Whisper's
 <a href="https://github.com/ctsdownloads/easyspeak/releases?q=lang">language pack</a>, whose Whisper model is used until Parakeet is
 installed.</p>
 <h3 id="head-tracking-optional">Head tracking (optional)<a class="headerlink" href="#head-tracking-optional" title="Permanent link">&para;</a></h3>
-<p>Head tracking requires a webcam and additional dependencies. With uv, add the
-extra to the run command and it pulls them in for you:</p>
+<p>Head tracking requires a webcam and additional dependencies. With the distro
+packages, install the <a href="../packaging/#head-tracking">head tracking pack</a>,
+<code>easyspeak-plugin-headtrack</code>. With uv, add the extra to the run command and it
+pulls them in for you:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>uv<span class="w"> </span>run<span class="w"> </span>--extra<span class="w"> </span>head-tracking<span class="w"> </span>easyspeak
 </code></pre></div>
 <p>With a plain <code>pip</code> virtual environment, install the extra before running
