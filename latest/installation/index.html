@@ -1362,10 +1362,12 @@ extra to the run command and it pulls them in for you:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>uv<span class="w"> </span>run<span class="w"> </span>--extra<span class="w"> </span>head-tracking<span class="w"> </span>easyspeak
 </code></pre></div>
 <p>With a plain <code>pip</code> virtual environment, install the extra before running
-<code>easyspeak</code>:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>pip<span class="w"> </span>install<span class="w"> </span><span class="s1">'.[head-tracking]'</span>
+<code>easyspeak</code>. PyTorch's CPU-only index spares you several GB of NVIDIA CUDA
+libraries, which head tracking doesn't use:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>pip<span class="w"> </span>install<span class="w"> </span>--extra-index-url<span class="w"> </span>https://download.pytorch.org/whl/cpu<span class="w"> </span><span class="s1">'.[head-tracking]'</span>
 </code></pre></div>
-<p>The <code>head-tracking</code> extra pulls in <code>sixdrepnet</code> and <code>opencv-python</code>.</p>
+<p>The <code>head-tracking</code> extra pulls in <code>sixdrepnet</code>, <code>opencv-python</code> and PyTorch.
+uv takes PyTorch from the CPU-only index by itself.</p>
 
 
 
