@@ -8,6 +8,7 @@ import atexit
 import contextlib
 import fcntl
 import importlib.util
+import itertools
 import json
 import logging
 import math
@@ -56,6 +57,7 @@ settings = Settings(NAME)
 
 core = None
 tracking_active = False
+in_tracking_mode = False
 tracking_thread = None
 stop_event = threading.Event()
 tracking_started = threading.Event()
@@ -1143,6 +1145,10 @@ def handle(cmd, core):
         core.speak(msg)
         return True
 
+    if tracking_active and not in_tracking_mode:
+        listen_for_tracking_commands(core, cmd)
+        return True
+
     # Recalibrate
     if "recalibrate" in cmd_lower or "calibrate" in cmd_lower:
         success, msg = recalibrate()
@@ -1152,7 +1158,18 @@ def handle(cmd, core):
     return None
 
 
-def listen_for_tracking_commands(core):
+def listen_for_tracking_commands(core, first=None):
+    """Run the tracking mode, opened once however the other plugins pass it on."""
+    global in_tracking_mode
+
+    in_tracking_mode = True
+    try:
+        track_commands(core, first)
+    finally:
+        in_tracking_mode = False
+
+
+def track_commands(core, first):
     """Handle tracking commands until tracking stops or the mode ends.
 
     What isn't a tracking command goes on to the other plugins, e.g. for a
@@ -1163,6 +1180,9 @@ def listen_for_tracking_commands(core):
     tracking holds the microphone. The mode also ends as soon as the tracking
     thread is gone, so a webcam that failed to open does not leave the user in a
     mode with nothing driving the cursor.
+
+    Left after a while without commands, the mode opens again with `first`, a
+    command said after the wake word while the head still steers the cursor.
     """
     global tracking_active, cursor_x, cursor_y, frozen
 
@@ -1170,7 +1190,7 @@ def listen_for_tracking_commands(core):
 
     logger.info("Tracking mode: freeze, nudge, click, or stop tracking")
 
-    for spoken in core.listen_modal(
+    commands = core.listen_modal(
         "tracking",
         prompt=(
             "click double click right click freeze go nudge up down left "
@@ -1180,7 +1200,8 @@ def listen_for_tracking_commands(core):
         ),
         timeout=10,
         idle_timeout=30,
-    ):
+    )
+    for spoken in itertools.chain([first] if first else [], commands):
         cmd_lower = spoken_command(spoken)
         if not tracking_active:
             logger.info("Tracking stopped; leaving tracking mode")
@@ -1270,10 +1291,15 @@ def listen_for_tracking_commands(core):
             logger.debug("  → Resumed")
             continue
 
-        # Nudge (only when frozen)
-        if frozen and any(
+        # Frozen, a direction alone nudges; following the head, a nudge freezes.
+        bare = re.findall(r"[\w']+", cmd_lower)
+        nudging = bool({"nudge", "notch", "move"} & set(bare))
+        if (frozen or nudging) and any(
             w in cmd_lower for w in ["nudge", "move", "up", "down", "left", "right"]
         ):
+            if not frozen:
+                frozen = True
+                core.speak(_("Frozen"))
             if any(w in cmd_lower for w in ["up", "north"]):
                 cursor_y -= NUDGE_AMOUNT
             if any(w in cmd_lower for w in ["down", "south"]):
@@ -1299,11 +1325,13 @@ def listen_for_tracking_commands(core):
             dbus_call("DoubleClick", int(cursor_x), int(cursor_y))
             continue
 
-        if any(w in cmd_lower for w in ["right click", "right-click", "write click"]):
+        if bare == ["right", "like"] or any(
+            w in cmd_lower for w in ["right click", "right-click", "write click"]
+        ):
             dbus_call("RightClick", int(cursor_x), int(cursor_y))
             continue
 
-        if any(
+        if bare == ["like"] or any(
             w in cmd_lower
             for w in ["click", "select", "press", "kick", "quick", "flick"]
         ):

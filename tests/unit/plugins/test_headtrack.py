@@ -2301,3 +2301,95 @@ def test_tracking_moves_the_cursor_over_all_screens(mock_dbus, monkeypatch):
     assert all(area.nearest(*point) == point for point in moves)
     assert max(x for x, _ in moves) > WIDE[2]
     assert layouts.call_count > 1
+
+
+@patch.object(headtrack, "get_screen_size", return_value=(1920, 1080))
+@patch.object(headtrack, "dbus_call", return_value=True)
+def test_a_command_after_the_wake_word_goes_on_tracking(_dbus, _size, mock_core):
+    """Left after a while without commands, the mode opens again with the next one.
+
+    The camera still steers the cursor, and the user was told to say the wake
+    word to go on, so "click" clicks, and the mode takes the commands after it.
+    """
+    headtrack.tracking_active = True
+    headtrack.cursor_x, headtrack.cursor_y = 100, 200
+    mock_core.wait_for_speech.return_value = b"audio"
+    mock_core.record_until_silence.return_value = b"more_audio"
+    mock_core.transcribe.side_effect = ["double click", "stop"]
+
+    assert headtrack.handle("click", mock_core) is True
+
+    clicks = [c.args[0] for c in _dbus.call_args_list if "Click" in c.args[0]]
+    assert clicks == ["Click", "DoubleClick"]
+    assert headtrack.tracking_active is False
+    assert headtrack.in_tracking_mode is False
+
+
+def test_another_mode_passing_a_command_on_doesnt_nest_tracking(mock_core):
+    """Inside the tracking mode, as with the grid opened from it, it stays one."""
+    headtrack.tracking_active = True
+    headtrack.in_tracking_mode = True
+    try:
+        assert headtrack.handle("click", mock_core) is None
+    finally:
+        headtrack.in_tracking_mode = False
+    assert not mock_core.transcribe.called
+
+
+@pytest.mark.parametrize(
+    ("heard", "method"),
+    [
+        ("like", "Click"),
+        ("Like.", "Click"),
+        ("right? like", "RightClick"),
+    ],
+)
+@patch.object(headtrack, "get_screen_size", return_value=(1920, 1080))
+@patch.object(headtrack, "dbus_call", return_value=True)
+def test_a_click_heard_as_like(mock_dbus, _size, heard, method, mock_core):
+    """Inside tracking, a lone "like" can only be a click, misheard."""
+    headtrack.tracking_active = True
+    mock_core.wait_for_speech.return_value = b"audio"
+    mock_core.record_until_silence.return_value = b"more_audio"
+    mock_core.transcribe.side_effect = [heard, "stop"]
+
+    headtrack.listen_for_tracking_commands(mock_core)
+
+    assert [c.args[0] for c in mock_dbus.call_args_list] == [method]
+
+
+@pytest.mark.parametrize("heard", ["nudge left", "notch left", "nudge, left"])
+@patch.object(headtrack, "get_screen_size", return_value=(1920, 1080))
+@patch.object(headtrack, "dbus_call", return_value=True)
+def test_a_nudge_freezes_the_cursor(mock_dbus, _size, heard, mock_core):
+    """Else the head would take the cursor back with the next camera frame."""
+    headtrack.tracking_active = True
+    headtrack.frozen = False
+    headtrack.cursor_x, headtrack.cursor_y = 500, 500
+    mock_core.wait_for_speech.return_value = b"audio"
+    mock_core.record_until_silence.return_value = b"more_audio"
+    mock_core.transcribe.side_effect = [heard, "stop"]
+
+    headtrack.listen_for_tracking_commands(mock_core)
+
+    assert mock_dbus.call_args_list == [call("MoveTo", 485, 500)]
+    assert mock_core.speak.call_args_list[0].args[0] == "Frozen"
+
+
+@patch.object(headtrack, "get_screen_size", return_value=(1920, 1080))
+@patch.object(headtrack, "dbus_call", return_value=True)
+def test_a_direction_alone_leaves_a_following_cursor_to_others(
+    mock_dbus, _size, mock_core
+):
+    """As "volume up" is for the system plugin while the head steers the cursor."""
+    headtrack.tracking_active = True
+    headtrack.frozen = False
+    mock_core.wait_for_speech.return_value = b"audio"
+    mock_core.record_until_silence.return_value = b"more_audio"
+    mock_core.transcribe.side_effect = ["volume up", "stop"]
+    mock_core.route_command.return_value = True
+
+    headtrack.listen_for_tracking_commands(mock_core)
+
+    mock_core.route_command.assert_called_once_with("volume up", skip="headtrack")
+    assert not mock_dbus.called
