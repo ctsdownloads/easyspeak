@@ -20,8 +20,13 @@ homepage: https://github.com/ctsdownloads/easyspeak
 license: CC-BY-4.0
 
 contents:
+- dst: /opt/easyspeak
+  type: dir
+- dst: /opt/easyspeak/models
+  type: dir
 - src: ./dist/stage-stt-parakeet/opt/easyspeak/models/parakeet
   dst: /opt/easyspeak/models/parakeet
+  type: tree
 - src: ./packaging/copyright-stt-parakeet
   dst: /usr/share/doc/easyspeak-stt-parakeet/copyright
 - src: ./LICENSES/CC-BY-4.0.txt

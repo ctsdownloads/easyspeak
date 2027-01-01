@@ -21,12 +21,19 @@ homepage: https://github.com/ctsdownloads/easyspeak
 license: MIT
 
 contents:
-- src: ./dist/stage-plugin-headtrack/opt/easyspeak/plugins/headtrack
-  dst: /opt/easyspeak/plugins/headtrack
+- dst: /opt/easyspeak
+  type: dir
+- dst: /opt/easyspeak/models
+  type: dir
+- src: ./dist/stage-plugin-headtrack/opt/easyspeak/plugins
+  dst: /opt/easyspeak/plugins
+  type: tree
 - src: ./dist/stage-plugin-headtrack/opt/easyspeak/models/headtrack
   dst: /opt/easyspeak/models/headtrack
+  type: tree
 - src: ./dist/stage-plugin-headtrack/opt/easyspeak/venv
   dst: /opt/easyspeak/venv
+  type: tree
 - src: ./packaging/copyright-plugin-headtrack
   dst: /usr/share/doc/easyspeak-plugin-headtrack/copyright
 - src: ./LICENSES/MIT.txt

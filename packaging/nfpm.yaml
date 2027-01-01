@@ -20,6 +20,7 @@ contents:
 # The self-contained bundle (standalone CPython + venv + app + piper).
 - src: /opt/easyspeak
   dst: /opt/easyspeak
+  type: tree
 # Launcher on PATH: symlink to the console script pyproject installs in the venv.
 # The app finds its models and bundled `piper` from its own location, so no
 # wrapper/PATH setup is needed.

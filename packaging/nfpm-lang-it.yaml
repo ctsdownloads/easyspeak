@@ -22,5 +22,10 @@ provides:
 - easyspeak-language
 
 contents:
+- dst: /opt/easyspeak
+  type: dir
+- dst: /opt/easyspeak/models
+  type: dir
 - src: ./dist/stage-lang-it/opt/easyspeak/models/it
   dst: /opt/easyspeak/models/it
+  type: tree
