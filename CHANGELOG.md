@@ -5,6 +5,58 @@ canonical, GitHub-independent record of releases. It is updated once per
 release. The format loosely follows [Keep a Changelog](https://keepachangelog.com/),
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## 0.16.0 · Heads Up, Across Every Screen · 2027-01-02
+
+**Head Tracking as a Package of Its Own, with a Settings Window, and the
+Mouse Grid on Every Monitor**
+
+Head tracking now comes as **its own package, `easyspeak-plugin-headtrack`**,
+next to the `.deb` and `.rpm` of the application, with everything it needs, so
+it works without downloading anything. A **voice-controlled settings window**
+shows what the camera sees and lets you pick the camera and the cursor speed,
+which EasySpeak remembers. The cursor **moves across all your screens** and can
+leave a trail, a popup shows while tracking starts, and pictures that a faulty
+camera connection damages are left out instead of throwing the cursor off.
+
+The **mouse grid opens on any connected screen**, and again on the same one
+after another screen is unplugged. You can **change the cursor size by voice**,
+EasySpeak answers small talk instead of saying it didn't understand, and the
+Wi-Fi and Bluetooth plugin now ships in the `.deb` and `.rpm` too.
+
+### What's Changed
+
+- Add code of conduct by @ctsdownloads in [#277](https://github.com/ctsdownloads/easyspeak/pull/277)
+- Ship the Wi-Fi and Bluetooth plugin in the .deb and .rpm by @ctsdownloads in [#266](https://github.com/ctsdownloads/easyspeak/pull/266)
+- Update dependencies and pinned versions by @bittner in [#279](https://github.com/ctsdownloads/easyspeak/pull/279)
+- Shared settings file for user choices by @bittner in [#281](https://github.com/ctsdownloads/easyspeak/pull/281)
+- Remember head tracking camera and speed by @bittner in [#282](https://github.com/ctsdownloads/easyspeak/pull/282)
+- Fix GTK windows failing in Nix dev shell by @bittner in [#284](https://github.com/ctsdownloads/easyspeak/pull/284)
+- Voice-controlled settings window for head tracking by @bittner in [#283](https://github.com/ctsdownloads/easyspeak/pull/283)
+- Show camera preview in head tracking settings by @bittner in [#290](https://github.com/ctsdownloads/easyspeak/pull/290)
+- Open head tracking settings on every start and from Settings by @bittner in [#287](https://github.com/ctsdownloads/easyspeak/pull/287)
+- Fix screen capture in GNOME Shell extension by @bittner in [#288](https://github.com/ctsdownloads/easyspeak/pull/288)
+- Change cursor size by voice by @bittner in [#289](https://github.com/ctsdownloads/easyspeak/pull/289)
+- Show camera placeholder in frame of picture's size by @bittner in [#292](https://github.com/ctsdownloads/easyspeak/pull/292)
+- Show where cursor moves during head tracking by @bittner in [#291](https://github.com/ctsdownloads/easyspeak/pull/291)
+- Keep settings window's GNOME-only calls off KDE by @bittner in [#293](https://github.com/ctsdownloads/easyspeak/pull/293)
+- Place mouse grid and head tracking clicks on primary monitor by @bittner in [#294](https://github.com/ctsdownloads/easyspeak/pull/294)
+- Hide cursor trail when EasySpeak quits during head tracking by @bittner in [#295](https://github.com/ctsdownloads/easyspeak/pull/295)
+- Restore cursor size when EasySpeak quits by @bittner in [#296](https://github.com/ctsdownloads/easyspeak/pull/296)
+- Install PyTorch without NVIDIA libraries by @bittner in [#297](https://github.com/ctsdownloads/easyspeak/pull/297)
+- Add installable package for head tracking by @bittner in [#298](https://github.com/ctsdownloads/easyspeak/pull/298)
+- Answer small talk instead of saying "I didn't understand" by @bittner in [#299](https://github.com/ctsdownloads/easyspeak/pull/299)
+- Understand "hat tracking" as head tracking by @bittner in [#301](https://github.com/ctsdownloads/easyspeak/pull/301)
+- Let other commands go before grid's loose matches by @bittner in [#300](https://github.com/ctsdownloads/easyspeak/pull/300)
+- Support mouse grid on multiple monitors by @gagan-devv in [#276](https://github.com/ctsdownloads/easyspeak/pull/276)
+- Test installing every package on each distro by @bittner in [#302](https://github.com/ctsdownloads/easyspeak/pull/302)
+- Follow screen layout in head tracking and grid by @bittner in [#303](https://github.com/ctsdownloads/easyspeak/pull/303)
+- Keep tests out of user's settings files by @bittner in [#304](https://github.com/ctsdownloads/easyspeak/pull/304)
+- Keep head tracking commands working after quiet spell by @bittner in [#305](https://github.com/ctsdownloads/easyspeak/pull/305)
+- Show popup while head tracking starts, read it ahead by @bittner in [#306](https://github.com/ctsdownloads/easyspeak/pull/306)
+- Release 0.16.0 by @bittner in [#307](https://github.com/ctsdownloads/easyspeak/pull/307)
+
+**Full Changelog**: [`0.15.0...0.16.0`](https://github.com/ctsdownloads/easyspeak/compare/0.15.0...0.16.0)
+
 ## 0.15.0 · Problems That Make Themselves Heard · 2026-11-06
 
 **Grouped Notifications, Spoken Warnings for People Who Can't See the Screen,
