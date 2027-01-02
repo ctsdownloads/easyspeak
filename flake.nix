@@ -67,7 +67,9 @@
           paths = [ pkgs.uv ];
           nativeBuildInputs = [ pkgs.makeWrapper ];
           postBuild = ''
-            wrapProgram $out/bin/uv --prefix LD_LIBRARY_PATH : '${pkgs.lib.makeLibraryPath runtimeLibs}'
+            for program in uv uvx; do
+              wrapProgram $out/bin/$program --prefix LD_LIBRARY_PATH : '${pkgs.lib.makeLibraryPath runtimeLibs}'
+            done
           '';
         };
 
