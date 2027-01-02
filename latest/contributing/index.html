@@ -792,6 +792,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#updating-dependencies" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Updating Dependencies
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#packaging-version-numbers" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -958,6 +969,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#updating-dependencies" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Updating Dependencies
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#packaging-version-numbers" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1063,6 +1085,12 @@ fetched on demand, one command per language, and stay cached in the Nix store:</
 <p>To run directly off GitHub, with no clone required:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="go">nix run github:ctsdownloads/easyspeak</span>
 </code></pre></div>
+<h2 id="updating-dependencies">Updating Dependencies<a class="headerlink" href="#updating-dependencies" title="Permanent link">&para;</a></h2>
+<p>CI fails as soon as a newer version of a package pinned in <code>uv.lock</code> is out.
+Running <code>just requirements</code> upgrades the lock and prints a table of what
+changed. Commit <code>uv.lock</code> on its own: as "Update dependencies (<code>&lt;package&gt;</code>
+<code>&lt;old&gt;</code> ➜ <code>&lt;new&gt;</code>)" for a single package, else as "Update outdated package
+dependencies" with the table as the commit body.</p>
 <h2 id="packaging-version-numbers">Packaging &amp; Version Numbers<a class="headerlink" href="#packaging-version-numbers" title="Permanent link">&para;</a></h2>
 <p>The packaging configuration is in <code>pyproject.toml</code>, supported by
 <code>MANIFEST.in</code>. Version numbers are generated automatically by
