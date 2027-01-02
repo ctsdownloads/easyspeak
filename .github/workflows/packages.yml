@@ -31,7 +31,7 @@ jobs:
     - uses: actions/checkout@v6
     - name: Make room for the packages
       run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-    - uses: actions/cache@v4
+    - uses: actions/cache@v6
       id: packs
       with:
         path: |
@@ -45,13 +45,13 @@ jobs:
         bash packaging/build-packs-in-docker.sh stt
     - name: Build the app and head tracking packages
       run: bash packaging/build-in-docker.sh
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@v7
       with:
         name: deb
         path: dist/*.deb
         retention-days: 1
         compression-level: 0
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@v7
       with:
         name: rpm
         path: dist/*.rpm
@@ -76,7 +76,7 @@ jobs:
       fail-fast: false
     steps:
     - uses: actions/checkout@v6
-    - uses: actions/download-artifact@v4
+    - uses: actions/download-artifact@v8
       with:
         name: ${{ startsWith(matrix.image, 'fedora') && 'rpm' || 'deb' }}
         path: dist
