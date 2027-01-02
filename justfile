@@ -23,7 +23,7 @@ clean *args:
 [group('lifecycle')]
 requirements:
     uvx uv lock --upgrade
-    git diff --color --exit-code uv.lock
+    uv run --no-project python packaging/dependency_changes.py
 
 # Bump the hand-maintained pins in pins.toml to their current upstream versions
 [group('lifecycle')]

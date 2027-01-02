@@ -88,6 +88,14 @@ To run directly off GitHub, with no clone required:
 nix run github:ctsdownloads/easyspeak
 ```
 
+## Updating Dependencies
+
+CI fails as soon as a newer version of a package pinned in `uv.lock` is out.
+Running `just requirements` upgrades the lock and prints a table of what
+changed. Commit `uv.lock` on its own: as "Update dependencies (`<package>`
+`<old>` ➜ `<new>`)" for a single package, else as "Update outdated package
+dependencies" with the table as the commit body.
+
 ## Packaging & Version Numbers
 
 The packaging configuration is in `pyproject.toml`, supported by
