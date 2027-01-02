@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://easyspeak.dev/latest/0.15.0/installation/">
+        <link rel="canonical" href="https://easyspeak.dev/latest/0.16.0/installation/">
       
       
         <link rel="prev" href="..">
@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -57,7 +57,7 @@
     
       <link rel="stylesheet" href="../stylesheets/figure-overlay.css">
     
-    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -1357,15 +1357,19 @@ to have it fetch Parakeet (about 640 MB) from Hugging Face for you, or Whisper's
 <a href="https://github.com/ctsdownloads/easyspeak/releases?q=lang">language pack</a>, whose Whisper model is used until Parakeet is
 installed.</p>
 <h3 id="head-tracking-optional">Head tracking (optional)<a class="headerlink" href="#head-tracking-optional" title="Permanent link">&para;</a></h3>
-<p>Head tracking requires a webcam and additional dependencies. With uv, add the
-extra to the run command and it pulls them in for you:</p>
+<p>Head tracking requires a webcam and additional dependencies. With the distro
+packages, install the <a href="../packaging/#head-tracking">head tracking pack</a>,
+<code>easyspeak-plugin-headtrack</code>. With uv, add the extra to the run command and it
+pulls them in for you:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>uv<span class="w"> </span>run<span class="w"> </span>--extra<span class="w"> </span>head-tracking<span class="w"> </span>easyspeak
 </code></pre></div>
 <p>With a plain <code>pip</code> virtual environment, install the extra before running
-<code>easyspeak</code>:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>pip<span class="w"> </span>install<span class="w"> </span><span class="s1">'.[head-tracking]'</span>
+<code>easyspeak</code>. PyTorch's CPU-only index spares you several GB of NVIDIA CUDA
+libraries, which head tracking doesn't use:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>pip<span class="w"> </span>install<span class="w"> </span>--extra-index-url<span class="w"> </span>https://download.pytorch.org/whl/cpu<span class="w"> </span><span class="s1">'.[head-tracking]'</span>
 </code></pre></div>
-<p>The <code>head-tracking</code> extra pulls in <code>sixdrepnet</code> and <code>opencv-python</code>.</p>
+<p>The <code>head-tracking</code> extra pulls in <code>sixdrepnet</code>, <code>opencv-python</code> and PyTorch.
+uv takes PyTorch from the CPU-only index by itself.</p>
 
 
 
@@ -1428,7 +1432,7 @@ extra to the run command and it pulls them in for you:</p>
       <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.top", "navigation.tracking", "content.code.copy", "toc.follow", "search.suggest"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike"}}</script>
     
     
-      <script src="../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
         <script src="../javascripts/figure-overlay.js"></script>
       
